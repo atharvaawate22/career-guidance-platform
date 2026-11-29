@@ -1,5 +1,5 @@
 import { query } from '../../config/database';
-import { CutoffRow, CutoffFilters, CollegeInfo } from './cutoffs.types';
+import { CutoffRow, CutoffListRow, CutoffFilters, CollegeInfo } from './cutoffs.types';
 import {
   buildCategoryCondition,
   buildGenderCondition,
@@ -14,7 +14,7 @@ const COLLEGE_RESULT_LIMIT = 2000;
 export class CutoffsRepository {
   async getCutoffs(
     filters: CutoffFilters,
-  ): Promise<{ rows: CutoffRow[]; total: number }> {
+  ): Promise<{ rows: CutoffListRow[]; total: number }> {
     const conditions: string[] = [];
     const values: unknown[] = [];
     let p = 1;
@@ -90,21 +90,19 @@ export class CutoffsRepository {
     const sql = `
       WITH deduped AS (
         SELECT DISTINCT ON (co.course_id, co.cap_round, co.allotment_pool, co.category_code)
+          -- List columns only (see CutoffListRow). The DISTINCT ON keys and
+          -- ORDER BY below reference co.* directly, so dropping display
+          -- columns here does not change which rows are returned.
           co.id,
           co.academic_year AS year,
           col.college_code,
           col.name           AS college_name,
           col.status         AS college_status,
-          col.city,
-          c.choice_code,
           c.course_name      AS branch,
-          c.branch_group,
           co.cap_round,
-          co.stage,
           co.allotment_pool,
           co.category_code,
           COALESCE(co.category, co.subquota) AS category,
-          co.gender,
           co.closing_rank       AS cutoff_rank,
           co.closing_percentile AS percentile
         FROM cutoffs co
@@ -127,7 +125,7 @@ export class CutoffsRepository {
       result.rows.length > 0 ? Number(result.rows[0].total_count) : 0;
     const rows = result.rows.map(
       ({ total_count: _totalCount, ...row }) => row,
-    ) as CutoffRow[];
+    ) as CutoffListRow[];
     return { rows, total };
   }
 

@@ -50,6 +50,16 @@ export interface CutoffRow {
   percentile: number | string | null;
 }
 
+/**
+ * A row of the explorer list endpoint (GET /api/v1/cutoffs), which sends only
+ * the fields the list UI uses. The per-college endpoint returns full rows.
+ */
+export type CutoffListRow = Pick<
+  CutoffRow,
+  | "id" | "year" | "college_code" | "college_name" | "college_status" | "branch"
+  | "cap_round" | "allotment_pool" | "category_code" | "category" | "cutoff_rank" | "percentile"
+>;
+
 export interface CollegeInfo {
   college_code: string;
   name: string;
@@ -131,7 +141,7 @@ export async function fetchCollegeCutoffs(
  * cutoffs of CAP Round 1 (highest percentiles first; one page of 100, which
  * is all the /cutoffs table shows). Used purely as crawlable initial content.
  */
-export async function fetchTopCutoffs(year: string): Promise<CutoffRow[]> {
+export async function fetchTopCutoffs(year: string): Promise<CutoffListRow[]> {
   if (!BACKEND) return [];
   const headers: Record<string, string> = { accept: "application/json" };
   if (PROXY_TOKEN) headers["x-internal-proxy-token"] = PROXY_TOKEN;
@@ -143,7 +153,7 @@ export async function fetchTopCutoffs(year: string): Promise<CutoffRow[]> {
     if (!res.ok) return [];
     const data = await res.json();
     return data?.success && Array.isArray(data.data)
-      ? (data.data as CutoffRow[])
+      ? (data.data as CutoffListRow[])
       : [];
   } catch {
     return [];

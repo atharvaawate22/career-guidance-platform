@@ -24,11 +24,12 @@ import {
   getMinorityTypesForGroups,
 } from "@/lib/minorityStatus";
 
+/** One row of GET /api/v1/cutoffs (the list sends only these fields). */
 interface CutoffData {
   id: string; year: number;
   college_code: string | null; college_name: string;
-  branch_code: string | null; branch: string;
-  category: string; gender: string | null;
+  branch: string;
+  category: string;
   college_status: string | null; cap_round: number;
   allotment_pool: string;
   percentile: number | null; cutoff_rank: number | null;

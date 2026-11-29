@@ -103,4 +103,5 @@ for (const [kind, s] of [['reads', result.reads], ['predict', result.predict]]) 
     console.log(`  ${k}: share ${(e.share * 100).toFixed(0)}%, body ${KB(e.body)} KB -> gzip ${KB(e.gzipBody)} KB, max ${KB(e.maxBody)} KB`);
   }
 }
-fs.writeFileSync(path.join(HERE, 'results', 'sizes.json'), JSON.stringify(result, null, 2));
+// SIZES_OUT picks the output file, so a later run doesn't overwrite the baseline.
+fs.writeFileSync(path.join(HERE, 'results', process.env.SIZES_OUT || 'sizes.json'), JSON.stringify(result, null, 2));

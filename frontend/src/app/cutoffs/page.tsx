@@ -7,7 +7,7 @@ import { SITE_URL } from "@/lib/site";
 import {
   fetchCutoffMeta,
   fetchTopCutoffs,
-  type CutoffRow,
+  type CutoffListRow,
 } from "@/lib/serverCutoffs";
 
 import {
@@ -154,7 +154,7 @@ export default async function CutoffsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {topRows.map((row: CutoffRow, i: number) => (
+                    {topRows.map((row: CutoffListRow, i: number) => (
                       <tr key={row.id} style={{ borderBottom: "1px solid var(--slate-100)" }}
                         className={i >= TOP_TABLE_PREVIEW ? "group-data-[collapsed=true]:hidden" : undefined}>
                         <td className="px-4 py-2.5" style={{ color: "var(--slate-900)" }}>

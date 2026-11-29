@@ -20,6 +20,30 @@ export interface CutoffRow {
   percentile: number | null; // closing_percentile
 }
 
+/**
+ * One row of the explorer LIST (GET /api/v1/cutoffs): only the fields the
+ * frontend reads (CutoffResultCard, the explorer's sort, and the SSR top
+ * table in app/cutoffs/page.tsx, which falls back to category_code).
+ * Dropped from the list: city, choice_code, branch_group, stage and gender,
+ * none of which the list UI renders or sorts by. The per-college endpoint
+ * still returns the full CutoffRow.
+ */
+export type CutoffListRow = Pick<
+  CutoffRow,
+  | 'id'
+  | 'year'
+  | 'college_code'
+  | 'college_name'
+  | 'college_status'
+  | 'branch'
+  | 'cap_round'
+  | 'allotment_pool'
+  | 'category_code'
+  | 'category'
+  | 'cutoff_rank'
+  | 'percentile'
+>;
+
 /** College header info for the per-college cutoff pages. */
 export interface CollegeInfo {
   college_code: string;
