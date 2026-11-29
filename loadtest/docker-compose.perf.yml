@@ -1,0 +1,76 @@
+# Load-test overlay for the root docker-compose.yml. LOCAL ONLY.
+#
+#   docker compose -p cethub-perf -f docker-compose.yml -f loadtest/docker-compose.perf.yml --profile perf ...
+#
+# (run from the repo root; see loadtest/README.md for the full sequence)
+#
+# What it changes:
+#  - postgres: same pgvector/pg16 image, but with TLS on (the image's built-in
+#    snakeoil cert) so the backend can run with NODE_ENV=production, which
+#    refuses plaintext DB connections, and so the loader scripts (which always
+#    request TLS) work unmodified.
+#  - backend-perf: the production Docker image, limited to Render-free-like
+#    resources (0.1 CPU, 512 MB). It deliberately has NO env_file: backend/.env
+#    holds production credentials and must never reach this container.
+#  - k6: grafana/k6 runner on the same network, so the load generator does not
+#    go through Docker Desktop's port proxy.
+#
+# Every value below is a throwaway local-test value, not a real secret.
+
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem
+      - -c
+      - ssl_key_file=/etc/ssl/private/ssl-cert-snakeoil.key
+
+  backend-perf:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: cethub-backend-perf
+    profiles: [perf]
+    cpus: 0.1
+    mem_limit: 512m
+    memswap_limit: 512m
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+      # No sslmode in the URL: pg treats sslmode=require as verify-full, which
+      # the self-signed snakeoil cert fails. Without it the app's own ssl
+      # option applies (TLS on, cert check relaxed by the variable below).
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/career_guidance
+      # Local snakeoil cert is self-signed.
+      DB_SSL_REJECT_UNAUTHORIZED: "false"
+      DB_POOL_MAX: "5"
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: loadtest-only-jwt-secret-not-used-anywhere-else-0000
+      FRONTEND_URL: http://localhost:3000
+      ENABLE_SAMPLE_SEED: "false"
+      # Rate-limiter handling for the test (see loadtest/README.md): trust
+      # X-Forwarded-For so each simulated user, which k6 gives its own
+      # client IP, gets its own limiter bucket, exactly as distinct real
+      # visitors would. The limits themselves are unchanged.
+      TRUST_PROXY: "true"
+    ports:
+      - "5055:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  k6:
+    image: grafana/k6:latest
+    profiles: [perf]
+    working_dir: /loadtest
+    volumes:
+      - ./loadtest:/loadtest
+    environment:
+      BASE_URL: http://backend-perf:5000
+    depends_on:
+      - backend-perf
