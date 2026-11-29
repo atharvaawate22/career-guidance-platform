@@ -73,6 +73,31 @@ export async function cacheGetBuffer(key: string): Promise<Buffer | null> {
   }
 }
 
+/** Raw string get/set: for values that are already JSON text. */
+export async function cacheGetString(key: string): Promise<string | null> {
+  const client = getRedis();
+  if (!client) return null;
+  try {
+    return await client.get(key);
+  } catch {
+    return null;
+  }
+}
+
+export async function cacheSetString(
+  key: string,
+  value: string,
+  ttlSeconds: number,
+): Promise<void> {
+  const client = getRedis();
+  if (!client) return;
+  try {
+    await client.setex(key, ttlSeconds, value);
+  } catch {
+    // Cache failure must never break the request.
+  }
+}
+
 export async function cacheSetBuffer(
   key: string,
   value: Buffer,

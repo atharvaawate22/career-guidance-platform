@@ -9,7 +9,7 @@ import {
   ACTIVE_CAP_ROUND,
   PER_TIER_LIMIT,
 } from '../../config/constants';
-import { cacheGet, cacheSet } from '../../config/redis';
+import { cacheGetString, cacheSetString } from '../../config/redis';
 import { HttpError } from '../../utils/httpError';
 import { TieredCache, stableStringify } from '../../utils/tieredCache';
 
@@ -17,6 +17,7 @@ const predictorRepository = new PredictorRepository();
 const PREDICTOR_CACHE_TTL_SECONDS = 6 * 60 * 60;
 
 type Tiers = Pick<PredictorResponse, 'safe' | 'target' | 'dream'>;
+type PredictorMeta = PredictorResponse['meta'];
 
 /**
  * Second-level cache, keyed by the EFFECTIVE RANK plus the filters that
@@ -34,6 +35,14 @@ type Tiers = Pick<PredictorResponse, 'safe' | 'target' | 'dream'>;
  * rank share one entry; request fields the query ignores (homeUniversity,
  * branch, stage, level, year) no longer split the key; and concurrent
  * identical misses are coalesced (single-flight) into one DB query.
+ *
+ * The entry is the tiers' JSON text, not objects. A miss serializes the tiers
+ * once, and that one string is both stored and spliced into the response; a
+ * hit serializes nothing but the small meta object. This replaced a
+ * whole-response cache keyed by the raw request: under load (7-decimal
+ * percentiles, so nearly every request misses) its extra JSON.stringify per
+ * miss cost a third of predict's throughput on 0.1 CPU
+ * (loadtest/results/after-fixes.md).
  */
 function tiersCacheKey(filters: Record<string, unknown>): string {
   // Under the "cutoffs:" prefix on purpose: scripts/lib/bustCutoffsCache.js
@@ -68,14 +77,13 @@ function getDynamicThresholds(rank: number): {
 }
 
 export class PredictorService {
-  private readonly tiersCache = new TieredCache<Tiers>({
+  private readonly tiersCache = new TieredCache<string>({
     maxEntries: 500,
     ttlMs: 5 * 60 * 1000,
-    // Budget in rows (each tier is capped at PER_TIER_LIMIT): ~60k rows is
-    // on the order of tens of MB of heap at most.
-    maxSize: 60_000,
-    sizeOf: (t) => t.safe.length + t.target.length + t.dream.length,
+    maxSize: 32 * 1024 * 1024, // characters of JSON
+    sizeOf: (json) => json.length,
     sharedTtlSeconds: PREDICTOR_CACHE_TTL_SECONDS,
+    sharedStore: { get: cacheGetString, set: cacheSetString },
   });
 
   /** Drop the in-process tier (tests, or after a data reload). */
@@ -83,7 +91,17 @@ export class PredictorService {
     this.tiersCache.clearMemory();
   }
 
+  /** The prediction as an object (parses the JSON below; tests and callers that need objects). */
   async predictColleges(request: PredictorRequest): Promise<PredictorResponse> {
+    return JSON.parse(await this.predictCollegesJson(request)) as PredictorResponse;
+  }
+
+  /**
+   * The prediction as JSON text, byte-identical to JSON.stringify of the
+   * PredictorResponse object (keys safe, target, dream, meta, in that order).
+   * The controller sends this as-is.
+   */
+  async predictCollegesJson(request: PredictorRequest): Promise<string> {
     // Validate at least one score input
     if (
       (request.rank === undefined || request.rank === null) &&
@@ -113,10 +131,6 @@ export class PredictorService {
         code: 'VALIDATION_ERROR',
       });
     }
-
-    const cacheKey = `predictor:${stableStringify(request)}`;
-    const cached = await cacheGet<PredictorResponse>(cacheKey);
-    if (cached) return cached;
 
     const inputMode: 'rank' | 'percentile' =
       request.rank !== undefined && request.rank !== null
@@ -163,33 +177,33 @@ export class PredictorService {
       include_tfws: request.include_tfws,
     };
 
-    const { value: tiers } = await this.tiersCache.get(
+    const { value: tiersJson } = await this.tiersCache.get(
       tiersCacheKey({ ...queryInputs, include_tfws: !!request.include_tfws, rank: effectiveRank }),
       async () => ({
-        value: await this.loadTiers(queryInputs, effectiveRank, {
-          targetAbove,
-          targetBelow,
-          floorGap,
-          ceilGap,
-        }),
+        value: JSON.stringify(
+          await this.loadTiers(queryInputs, effectiveRank, {
+            targetAbove,
+            targetBelow,
+            floorGap,
+            ceilGap,
+          }),
+        ),
         cacheable: true,
       }),
     );
 
-    const response = {
-      ...tiers,
-      meta: {
-        inputMode,
-        effectiveRank,
-        inputPercentile:
-          inputMode === 'percentile' ? Number(request.percentile) : undefined,
-        windowFloor: Math.max(1, effectiveRank - ceilGap),
-        windowCeil: effectiveRank + floorGap,
-        perTierLimit: PER_TIER_LIMIT,
-      },
+    const meta: PredictorMeta = {
+      inputMode,
+      effectiveRank,
+      inputPercentile:
+        inputMode === 'percentile' ? Number(request.percentile) : undefined,
+      windowFloor: Math.max(1, effectiveRank - ceilGap),
+      windowCeil: effectiveRank + floorGap,
+      perTierLimit: PER_TIER_LIMIT,
     };
-    await cacheSet(cacheKey, response, PREDICTOR_CACHE_TTL_SECONDS);
-    return response;
+    // tiersJson is `{"safe":[...],"target":[...],"dream":[...]}`; append meta
+    // as the last key, exactly where JSON.stringify({...tiers, meta}) puts it.
+    return `${tiersJson.slice(0, -1)},"meta":${JSON.stringify(meta)}}`;
   }
 
   private async loadTiers(

@@ -41,12 +41,15 @@ export class PredictorController {
           ? sanitizeText(parsed.data.branch)
           : parsed.data.branch,
       } as PredictorRequest;
-      const predictions = await predictorService.predictColleges(body);
+      // Pre-serialized (see PredictorService.predictCollegesJson): the same
+      // bytes res.json({ success: true, data }) would send, without parsing
+      // and re-serializing the cached tiers.
+      const predictionsJson = await predictorService.predictCollegesJson(body);
 
-      res.status(200).json({
-        success: true,
-        data: predictions,
-      });
+      res
+        .status(200)
+        .type('application/json')
+        .send(`{"success":true,"data":${predictionsJson}}`);
     } catch (error) {
       // The service throws typed HttpError instances (see utils/httpError),
       // which the central errorHandler maps to the correct status code and

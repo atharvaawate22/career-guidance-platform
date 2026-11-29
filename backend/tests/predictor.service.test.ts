@@ -294,6 +294,29 @@ describe('predictor.service predictColleges', () => {
       expect(getEligibleCollegesMock).toHaveBeenCalledTimes(2);
     });
 
+    it('JSON output equals JSON.stringify of the response object, meta last', async () => {
+      estimateRankFromPercentileMock.mockResolvedValue(10000);
+      getEligibleCollegesMock.mockResolvedValue(rows);
+
+      for (const req of [
+        { percentile: 92.1234567, category: 'OPEN' },
+        { rank: 10000, category: 'OPEN' },
+      ]) {
+        const json = await service.predictCollegesJson(req);
+        const obj = JSON.parse(json);
+        expect(Object.keys(obj)).toEqual(['safe', 'target', 'dream', 'meta']);
+        expect(JSON.stringify(obj)).toBe(json);
+      }
+    });
+
+    it('a cache hit returns the same bytes as the miss that filled it', async () => {
+      getEligibleCollegesMock.mockResolvedValue(rows);
+      const miss = await service.predictCollegesJson({ rank: 4242, category: 'OPEN' });
+      const hit = await service.predictCollegesJson({ rank: 4242, category: 'OPEN' });
+      expect(hit).toBe(miss);
+      expect(getEligibleCollegesMock).toHaveBeenCalledTimes(1);
+    });
+
     it('coalesces concurrent identical cold requests into one DB query', async () => {
       let release!: (v: unknown) => void;
       getEligibleCollegesMock.mockImplementation(() => new Promise((r) => (release = r)));
