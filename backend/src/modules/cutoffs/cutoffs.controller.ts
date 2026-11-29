@@ -157,7 +157,7 @@ export class CutoffsController {
         return;
       }
 
-      const { college, rows, cached } =
+      const { college, rows, cached, source } =
         await cutoffsService.getCollegeCutoffs(code);
       if (!college) {
         res.status(404).json({
@@ -168,6 +168,7 @@ export class CutoffsController {
       }
 
       res.setHeader('X-Cache', cached ? 'HIT' : 'MISS');
+      res.setHeader('X-Cache-Source', source);
       res.json({
         success: true,
         data: { college, cutoffs: rows, year: ACTIVE_CUTOFF_YEAR },
@@ -205,11 +206,13 @@ export class CutoffsController {
         cities: q.city,
       };
 
-      const { rows, total, cached } = await cutoffsService.getCutoffs(filters);
+      const { rows, total, cached, source } = await cutoffsService.getCutoffs(filters);
 
       // Surface server-side Redis cache behavior so it is observable in prod
       // (and through the edge proxy). HIT = served from Redis, no DB query.
+      // X-Cache-Source tells the tiers apart: memory | redis | origin.
       res.setHeader('X-Cache', cached ? 'HIT' : 'MISS');
+      res.setHeader('X-Cache-Source', source);
       res.json({ success: true, data: rows, total });
     } catch (error) {
       next(error);

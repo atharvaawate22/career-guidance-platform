@@ -4,7 +4,13 @@
  * TTL (see backend/src/modules/cutoffs/cutoffs.service.ts and
  * cutoffsMetaCache.ts). Every cache key this app writes for cutoffs data is
  * prefixed "cutoffs:" ("cutoffs:<filters>", "cutoffs:college:v1:...",
- * "cutoffs:meta:v8:..."), so one SCAN pattern covers all of them.
+ * "cutoffs:meta:v8:...", "cutoffs:predictor-tiers:v1:..."), so one SCAN
+ * pattern covers all of them.
+ *
+ * Running instances also keep a short in-process copy in front of Redis
+ * (5 min for cutoffs/college/predictor tiers, 15 min for meta; see
+ * utils/tieredCache.ts), so without a redeploy a bust is fully visible
+ * after at most that long.
  *
  * No-ops (with a log line) when REDIS_URL isn't set, matching the app's own
  * getRedis() behavior of treating "no Redis configured" as a soft feature

@@ -43,6 +43,7 @@ describe('predictor.service predictColleges', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    service.clearMemoryCache();
   });
 
   it('throws when both rank and percentile are missing', async () => {
@@ -250,5 +251,62 @@ describe('predictor.service predictColleges', () => {
     await expect(service.predictColleges({ percentile: 101 })).rejects.toThrow(
       'Percentile must be between 0 and 100',
     );
+  });
+
+  describe('rank-keyed tier cache (lossless, no percentile rounding)', () => {
+    const rows = [makeCollege('1', 12000, 'safe'), makeCollege('2', 9000, 'dream')];
+
+    it('a percentile and a rank that land on the same effective rank share one DB query', async () => {
+      estimateRankFromPercentileMock.mockResolvedValue(10000);
+      getEligibleCollegesMock.mockResolvedValue(rows);
+
+      const byPercentile = await service.predictColleges({ percentile: 92.1234567, category: 'OPEN' });
+      const byRank = await service.predictColleges({ rank: 10000, category: 'OPEN' });
+
+      expect(getEligibleCollegesMock).toHaveBeenCalledTimes(1);
+      expect(byRank.safe).toEqual(byPercentile.safe);
+      expect(byRank.dream).toEqual(byPercentile.dream);
+      // Per-request meta is rebuilt, never shared.
+      expect(byPercentile.meta.inputMode).toBe('percentile');
+      expect(byPercentile.meta.inputPercentile).toBe(92.1234567);
+      expect(byRank.meta.inputMode).toBe('rank');
+      expect(byRank.meta.inputPercentile).toBeUndefined();
+    });
+
+    it('does not round: two percentiles that estimate different ranks query separately', async () => {
+      estimateRankFromPercentileMock.mockResolvedValueOnce(10000).mockResolvedValueOnce(10001);
+      getEligibleCollegesMock.mockResolvedValue(rows);
+
+      await service.predictColleges({ percentile: 92.12, category: 'OPEN' });
+      await service.predictColleges({ percentile: 92.1201, category: 'OPEN' });
+
+      expect(getEligibleCollegesMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('fields the query ignores do not split the key, filters that matter do', async () => {
+      getEligibleCollegesMock.mockResolvedValue(rows);
+
+      await service.predictColleges({ rank: 5000, category: 'OPEN' });
+      await service.predictColleges({ rank: 5000, category: 'OPEN', homeUniversity: 'Pune', stage: 'I' });
+      expect(getEligibleCollegesMock).toHaveBeenCalledTimes(1);
+
+      await service.predictColleges({ rank: 5000, category: 'SC' });
+      expect(getEligibleCollegesMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('coalesces concurrent identical cold requests into one DB query', async () => {
+      let release!: (v: unknown) => void;
+      getEligibleCollegesMock.mockImplementation(() => new Promise((r) => (release = r)));
+
+      const pending = Array.from({ length: 8 }, () =>
+        service.predictColleges({ rank: 7777, category: 'OPEN' }),
+      );
+      await vi.waitFor(() => expect(getEligibleCollegesMock).toHaveBeenCalledTimes(1));
+      release(rows);
+      const results = await Promise.all(pending);
+
+      expect(getEligibleCollegesMock).toHaveBeenCalledTimes(1);
+      expect(new Set(results.map((r) => JSON.stringify(r))).size).toBe(1);
+    });
   });
 });

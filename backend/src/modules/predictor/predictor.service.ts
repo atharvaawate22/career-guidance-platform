@@ -11,22 +11,34 @@ import {
 } from '../../config/constants';
 import { cacheGet, cacheSet } from '../../config/redis';
 import { HttpError } from '../../utils/httpError';
+import { TieredCache, stableStringify } from '../../utils/tieredCache';
 
 const predictorRepository = new PredictorRepository();
 const PREDICTOR_CACHE_TTL_SECONDS = 6 * 60 * 60;
 
-function stableStringify(value: unknown): string {
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => stableStringify(item)).join(',')}]`;
-  }
-  if (value && typeof value === 'object') {
-    const record = value as Record<string, unknown>;
-    return `{${Object.keys(record)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(value);
+type Tiers = Pick<PredictorResponse, 'safe' | 'target' | 'dream'>;
+
+/**
+ * Second-level cache, keyed by the EFFECTIVE RANK plus the filters that
+ * actually reach the eligibility query, instead of by the raw request.
+ *
+ * This is lossless: the tiers are a pure function of (rank, filters), so two
+ * requests that land on the same rank get byte-identical results, and the
+ * per-request parts of the response (inputMode, inputPercentile, the window)
+ * are rebuilt for each caller. Percentile is NOT rounded: on the 2026 R1 data
+ * a 0.01 step moves the estimated rank by under 5% of the tier window near
+ * the top, but by 75-95% of it in sparse bands (around 95, 70 and 60), which
+ * would visibly reshuffle Safe/Target/Dream for those students.
+ *
+ * What it buys: a rank-mode request and any percentile that maps to the same
+ * rank share one entry; request fields the query ignores (homeUniversity,
+ * branch, stage, level, year) no longer split the key; and concurrent
+ * identical misses are coalesced (single-flight) into one DB query.
+ */
+function tiersCacheKey(filters: Record<string, unknown>): string {
+  // Under the "cutoffs:" prefix on purpose: scripts/lib/bustCutoffsCache.js
+  // deletes "cutoffs:*" after a data load, so these entries are busted too.
+  return `cutoffs:predictor-tiers:v1:${stableStringify(filters)}`;
 }
 
 /**
@@ -56,6 +68,21 @@ function getDynamicThresholds(rank: number): {
 }
 
 export class PredictorService {
+  private readonly tiersCache = new TieredCache<Tiers>({
+    maxEntries: 500,
+    ttlMs: 5 * 60 * 1000,
+    // Budget in rows (each tier is capped at PER_TIER_LIMIT): ~60k rows is
+    // on the order of tens of MB of heap at most.
+    maxSize: 60_000,
+    sizeOf: (t) => t.safe.length + t.target.length + t.dream.length,
+    sharedTtlSeconds: PREDICTOR_CACHE_TTL_SECONDS,
+  });
+
+  /** Drop the in-process tier (tests, or after a data reload). */
+  clearMemoryCache(): void {
+    this.tiersCache.clearMemory();
+  }
+
   async predictColleges(request: PredictorRequest): Promise<PredictorResponse> {
     // Validate at least one score input
     if (
@@ -122,9 +149,9 @@ export class PredictorService {
     const { targetAbove, targetBelow, floorGap, ceilGap } =
       getDynamicThresholds(effectiveRank);
 
-    // Apply relevance window in SQL to avoid scanning and transferring rows
-    // that will be discarded during post-processing.
-    const colleges = await predictorRepository.getEligibleColleges({
+    // Everything the eligibility query depends on. The tier boundaries and
+    // window are derived from effectiveRank, so the rank stands in for them.
+    const queryInputs = {
       year: ACTIVE_CUTOFF_YEAR,
       cap_round: ACTIVE_CAP_ROUND,
       category: request.category,
@@ -134,6 +161,49 @@ export class PredictorService {
       preferred_branches: request.preferred_branches,
       cities: request.cities,
       include_tfws: request.include_tfws,
+    };
+
+    const { value: tiers } = await this.tiersCache.get(
+      tiersCacheKey({ ...queryInputs, include_tfws: !!request.include_tfws, rank: effectiveRank }),
+      async () => ({
+        value: await this.loadTiers(queryInputs, effectiveRank, {
+          targetAbove,
+          targetBelow,
+          floorGap,
+          ceilGap,
+        }),
+        cacheable: true,
+      }),
+    );
+
+    const response = {
+      ...tiers,
+      meta: {
+        inputMode,
+        effectiveRank,
+        inputPercentile:
+          inputMode === 'percentile' ? Number(request.percentile) : undefined,
+        windowFloor: Math.max(1, effectiveRank - ceilGap),
+        windowCeil: effectiveRank + floorGap,
+        perTierLimit: PER_TIER_LIMIT,
+      },
+    };
+    await cacheSet(cacheKey, response, PREDICTOR_CACHE_TTL_SECONDS);
+    return response;
+  }
+
+  private async loadTiers(
+    queryInputs: Omit<
+      Parameters<PredictorRepository['getEligibleColleges']>[0],
+      'min_cutoff_rank' | 'max_cutoff_rank' | 'effective_rank' | 'target_above' | 'target_below'
+    >,
+    effectiveRank: number,
+    { targetAbove, targetBelow, floorGap, ceilGap }: ReturnType<typeof getDynamicThresholds>,
+  ): Promise<Tiers> {
+    // Apply relevance window in SQL to avoid scanning and transferring rows
+    // that will be discarded during post-processing.
+    const colleges = await predictorRepository.getEligibleColleges({
+      ...queryInputs,
       min_cutoff_rank: Math.max(1, effectiveRank - ceilGap),
       max_cutoff_rank: effectiveRank + floorGap,
       // Tier boundaries. Classification itself happens in SQL so the row cap
@@ -164,21 +234,6 @@ export class PredictorService {
     target.sort((a, b) => Number(a.cutoff_rank) - Number(b.cutoff_rank));
     dream.sort((a, b) => Number(b.cutoff_rank) - Number(a.cutoff_rank));
 
-    const response = {
-      safe,
-      target,
-      dream,
-      meta: {
-        inputMode,
-        effectiveRank,
-        inputPercentile:
-          inputMode === 'percentile' ? Number(request.percentile) : undefined,
-        windowFloor: Math.max(1, effectiveRank - ceilGap),
-        windowCeil: effectiveRank + floorGap,
-        perTierLimit: PER_TIER_LIMIT,
-      },
-    };
-    await cacheSet(cacheKey, response, PREDICTOR_CACHE_TTL_SECONDS);
-    return response;
+    return { safe, target, dream };
   }
 }
