@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import pool from './database';
+import pool, { createMigrationPool } from './database';
 import logger from '../utils/logger';
 
 /**
@@ -39,7 +39,10 @@ const MIGRATION_LOCK_KEY = 4012025;
  * connection and for Supabase's pooler on :5432. A transaction-mode pooler
  * (:6543) can reassign the connection between statements and would break the
  * session-level lock; migrations should use a direct connection there, which
- * is Supabase's own guidance for schema changes.
+ * is Supabase's own guidance for schema changes. createMigrationPool() takes
+ * care of that: with a transaction-pooler DATABASE_URL it uses
+ * MIGRATION_DATABASE_URL, or derives Supabase's session-mode URL (port 5432
+ * on the same pooler host), and only falls back to the main pool otherwise.
  */
 export async function runMigrations(): Promise<void> {
   const migrationsDir = path.join(__dirname, '../../migrations');
@@ -53,7 +56,8 @@ export async function runMigrations(): Promise<void> {
     .filter((f: string) => f.endsWith('.sql'))
     .sort();
 
-  const client = await pool.connect();
+  const migrationPool = createMigrationPool();
+  const client = await (migrationPool ?? pool).connect();
   try {
     // Lock FIRST, then create the bookkeeping table. Creating it outside the
     // lock left the one statement that runs on every boot unprotected, which
@@ -116,6 +120,7 @@ export async function runMigrations(): Promise<void> {
     }
   } finally {
     client.release();
+    if (migrationPool) await migrationPool.end().catch(() => undefined);
   }
 }
 

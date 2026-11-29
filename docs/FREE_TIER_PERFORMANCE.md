@@ -55,25 +55,64 @@ node dist/server.js
 Do **not** use the PM2 `start:prod` script on Render — PM2 is only for a
 self-managed VPS. (The build command stays `npm install && npm run build`.)
 
-### B. Use the Supabase **connection pooler** (not the direct connection)
+### B. Use the Supabase **transaction pooler** (port 6543)
 Supabase → **Project Settings → Database → Connection string → "Transaction"
 pooler** (port `6543`). Set Render's `DATABASE_URL` env var to that string.
 
+The change is only the port (and host, if you are on the direct connection
+today). For example, the current session-mode URL
+
+```
+postgresql://postgres.<ref>:<password>@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres
+```
+
+becomes
+
+```
+postgresql://postgres.<ref>:<password>@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres
+```
+
 - The transaction pooler multiplexes many app connections over a few real
-  Postgres ones — exactly what a connection-limited free DB needs.
-- This codebase is already compatible: it deliberately avoids named prepared
-  statements (see the comment in `cutoffs.repository.ts`), which is the one
-  thing the transaction pooler does not support.
+  Postgres ones, which is what a connection-limited free DB needs. It also
+  makes `DB_POOL_MAX=10` (the default since `perf/fixes`) cheap: those are
+  pooler client slots, not Postgres backends.
+- **What the backend does differently on port 6543** (detected automatically
+  by `isTransactionPooler()` in `backend/src/config/database.ts`):
+  - **Statement timeout.** On 5432 the app sends `statement_timeout` as a
+    connection startup parameter. That is per-session, and a transaction
+    pooler gives each transaction to whichever server connection is free, so
+    on 6543 the app stops sending it and uses the driver's client-side
+    `query_timeout` (`DB_STATEMENT_TIMEOUT_MS` + 1 s) instead. Postgres keeps
+    running a timed-out query unless the limit is also set server-side, so set
+    it once on the role the app connects as (Supabase SQL editor):
+    ```sql
+    ALTER ROLE postgres SET statement_timeout = '10s';
+    ```
+    This applies to every pooled server connection.
+  - **Migrations.** `runMigrations()` holds a session-level advisory lock,
+    which a transaction pooler cannot keep. On a
+    `*.pooler.supabase.com:6543` URL it automatically opens a separate
+    one-connection pool on port 5432 (session mode, same host and
+    credentials) just for the migration run. To use a different URL, set
+    `MIGRATION_DATABASE_URL` (direct or session-mode).
+- **Audited for other session state:** there is no `SET`/`SET LOCAL`,
+  `LISTEN`/`NOTIFY`, temp tables or `search_path` changes in app code. The
+  only advisory lock is the migration one above. Queries use pg's unnamed
+  prepared statements (the `name` option on `query()` is a log label only),
+  which Supavisor's transaction mode supports. The only multi-statement
+  transaction (in migrations) runs on a single checked-out client.
+- Rollback: put the port back to `5432`. Nothing else needs to change.
 
 ### C. Set the backend env vars (Render → Environment)
 | Var | Value | Notes |
 |---|---|---|
 | `NODE_ENV` | `production` | |
-| `DATABASE_URL` | *Supabase transaction-pooler URL* | from step B |
+| `DATABASE_URL` | *Supabase transaction-pooler URL (port 6543)* | from step B |
 | `REDIS_URL` | *Render Redis internal URL* | enables the cache + cross-safe rate limiting |
 | `JWT_SECRET` | *32+ char random string* | startup aborts if shorter in production |
 | `FRONTEND_URL` | `https://cethub.in` (+ any other origins, comma-separated) | CORS allowlist |
-| `DB_POOL_MAX` | leave unset (uses `5`) | only raise if you upgrade the instance |
+| `DB_POOL_MAX` | leave unset (uses `10`) | pooler client slots on 6543; lower it only if you stay on a direct connection |
+| `MIGRATION_DATABASE_URL` | leave unset | optional; derived automatically for Supabase 6543 URLs (see B) |
 | `TRUST_PROXY` | `1` | Render terminates TLS at a proxy |
 
 ### D. Prevent cold starts
