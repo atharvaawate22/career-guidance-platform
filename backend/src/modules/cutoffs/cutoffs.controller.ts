@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { CutoffsService } from './cutoffs.service';
-import { CutoffFilters } from './cutoffs.types';
+import { CutoffFilters, DEFAULT_CUTOFFS_LIMIT } from './cutoffs.types';
 import { query } from '../../config/database';
 import { ACTIVE_CUTOFF_YEAR } from '../../config/constants';
 import { getOrLoadCutoffMeta, CutoffMetaPayload } from './cutoffsMetaCache';
@@ -216,6 +216,8 @@ export class CutoffsController {
 
       const filters: CutoffFilters = {
         year: q.year ?? ACTIVE_CUTOFF_YEAR,
+        limit: q.limit ?? DEFAULT_CUTOFFS_LIMIT,
+        offset: q.offset ?? 0,
         round: q.round,
         branch_groups: q.branch,
         category: q.category,

@@ -28,8 +28,22 @@ export interface CollegeInfo {
   city: string | null;
 }
 
+/**
+ * Page size for GET /api/v1/cutoffs. The explorer used to receive up to 500
+ * rows (179-239 KB) in one response even though most searches only look at
+ * the top of the list; it now pages 100 at a time ("Load more"), up to the
+ * old 500 cap. `limit` and `offset` are query params; see cutoffs.schemas.ts.
+ */
+export const DEFAULT_CUTOFFS_LIMIT = 100;
+export const MAX_CUTOFFS_LIMIT = 500;
+/** Bounds the cache-key space; the explorer itself stops at 500 rows. */
+export const MAX_CUTOFFS_OFFSET = 10_000;
+
 export interface CutoffFilters {
   year: number;
+  /** Rows to return (1..MAX_CUTOFFS_LIMIT), after `offset` rows. */
+  limit: number;
+  offset: number;
   round?: number;
   branch_groups?: string[];
   category?: string;

@@ -6,10 +6,8 @@ import {
   buildCollegeMinorityCondition,
 } from '../../utils/cutoffFilters';
 
-const RESULT_LIMIT = 500;
-
 // A single college is naturally bounded (branches × rounds × pools × category
-// columns), but well above the explorer's 500-row cap — the server-rendered
+// columns), but well above the explorer's 500-row ceiling — the server-rendered
 // college pages need the complete set, so they get their own generous ceiling.
 const COLLEGE_RESULT_LIMIT = 2000;
 
@@ -80,9 +78,15 @@ export class CutoffsRepository {
 
     const whereClause = `WHERE ${conditions.join(' AND ')}`;
 
+    const limitParam = p++;
+    const offsetParam = p++;
+    values.push(filters.limit, filters.offset);
+
     // DISTINCT ON collapses stage I/II of the same course/round/pool/category
     // to the closing cutoff (highest rank = last admitted), then we order the
-    // result set by percentile for display and cap it.
+    // result set by percentile for display and return one page of it.
+    // `id` is the final tie-breaker so the order is total and pages never
+    // overlap or skip rows that tie on percentile/college/branch.
     const sql = `
       WITH deduped AS (
         SELECT DISTINCT ON (co.course_id, co.cap_round, co.allotment_pool, co.category_code)
@@ -112,8 +116,8 @@ export class CutoffsRepository {
       )
       SELECT *, COUNT(*) OVER()::int AS total_count
       FROM deduped
-      ORDER BY percentile DESC NULLS LAST, college_name ASC, branch ASC
-      LIMIT ${RESULT_LIMIT}
+      ORDER BY percentile DESC NULLS LAST, college_name ASC, branch ASC, id ASC
+      LIMIT $${limitParam} OFFSET $${offsetParam}
     `;
 
     // No named prepared statement: the WHERE clause is built dynamically from

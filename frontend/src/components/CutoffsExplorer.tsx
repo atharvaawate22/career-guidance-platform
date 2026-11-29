@@ -57,10 +57,22 @@ function Divider() {
  * /cutoffs page so filters are populated in the initial HTML; the client
  * fetch only runs as a fallback when the server couldn't reach the backend.
  */
+/**
+ * Rows per request. The API sends the closing cutoffs ordered by percentile
+ * (highest first) one page at a time; "Load more" fetches the next page for
+ * the same search, up to MAX_LOADED_ROWS, the old single-response cap.
+ */
+const PAGE_SIZE = 100;
+const MAX_LOADED_ROWS = 500;
+
 export default function CutoffsExplorer({ initialMeta }: { initialMeta?: CutoffMeta | null }) {
   const [cutoffs, setCutoffs] = useState<CutoffData[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // The exact query of the last search, so "Load more" pages through that
+  // result set even if the filters have been edited since.
+  const [lastQuery, setLastQuery] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [genderError, setGenderError] = useState("");
   const [hasSearched, setHasSearched] = useState(false);
@@ -238,17 +250,44 @@ export default function CutoffsExplorer({ initialMeta }: { initialMeta?: CutoffM
       if (collegeCode) params.append("college_code", collegeCode);
       else if (collegeName) params.append("college_name", collegeName);
       selectedCities.forEach(c => params.append("city", c));
-      const response = await publicGet("cutoffs", params);
-      if (!response.ok) {
-        // Surface HTTP-level errors (proxy failures, 5xx, etc.) explicitly
-        throw new Error(`Server returned ${response.status}`);
-      }
-      const data = await response.json();
-      if (data.success) { setCutoffs(data.data); setTotal(data.total); }
+      params.append("limit", String(PAGE_SIZE));
+      const query = params.toString();
+      const data = await fetchCutoffsPage(query, 0);
+      if (data.success) { setCutoffs(data.data); setTotal(data.total); setLastQuery(query); }
       else setError(data.error?.message || "Failed to fetch cutoffs");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to connect to server");
     } finally { setLoading(false); }
+  };
+
+  const fetchCutoffsPage = async (query: string, offset: number) => {
+    const params = new URLSearchParams(query);
+    if (offset > 0) params.append("offset", String(offset));
+    const response = await publicGet("cutoffs", params);
+    if (!response.ok) {
+      // Surface HTTP-level errors (proxy failures, 5xx, etc.) explicitly
+      throw new Error(`Server returned ${response.status}`);
+    }
+    return response.json();
+  };
+
+  const handleLoadMore = async () => {
+    if (!lastQuery || loadingMore) return;
+    setLoadingMore(true); setError("");
+    try {
+      const data = await fetchCutoffsPage(lastQuery, cutoffs.length);
+      if (data.success) {
+        // Rows are unique per id; guard against a duplicate if the data was
+        // reloaded between pages.
+        setCutoffs(prev => {
+          const seen = new Set(prev.map(c => c.id));
+          return [...prev, ...(data.data as CutoffData[]).filter(c => !seen.has(c.id))];
+        });
+        setTotal(data.total);
+      } else setError(data.error?.message || "Failed to fetch more cutoffs");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to connect to server");
+    } finally { setLoadingMore(false); }
   };
 
   const handleReset = () => {
@@ -256,7 +295,7 @@ export default function CutoffsExplorer({ initialMeta }: { initialMeta?: CutoffM
     setSelectedBranches([]); setCategory(""); setIncludeTfws(false);
     setGender(""); setSelectedMinorityTypes([]); setSelectedMinorityGroups([]);
     setRound(""); setCollegeName(""); setCollegeCode(null);
-    setSelectedCities([]); setCutoffs([]); setTotal(null);
+    setSelectedCities([]); setCutoffs([]); setTotal(null); setLastQuery(null);
     setError(""); setGenderError(""); setHasSearched(false); setSortBy("percentile-desc");
   };
 
@@ -465,10 +504,10 @@ export default function CutoffsExplorer({ initialMeta }: { initialMeta?: CutoffM
                         <option value="round-asc">Round</option>
                       </select>
                     </div>
-                    {total !== null && total > 500 && (
+                    {total !== null && total > MAX_LOADED_ROWS && cutoffs.length >= MAX_LOADED_ROWS && (
                       <span className="text-xs px-2.5 py-1 rounded-full"
                         style={{ background: "#FEF3C7", color: "#92400E", border: "1px solid #FDE68A" }}>
-                        ⚠ First 500 shown — add filters
+                        ⚠ First {MAX_LOADED_ROWS} shown — add filters
                       </span>
                     )}
                   </div>
@@ -478,6 +517,20 @@ export default function CutoffsExplorer({ initialMeta }: { initialMeta?: CutoffM
                   <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
                     {sortedCutoffs.map(c => <CutoffResultCard key={c.id} cutoff={c} />)}
                   </div>
+                  {total !== null && cutoffs.length < total && cutoffs.length < MAX_LOADED_ROWS && (
+                    <div className="mt-4 flex flex-col items-center gap-1.5">
+                      <button type="button" onClick={handleLoadMore} disabled={loadingMore}
+                        className="text-sm font-medium rounded-lg px-4 py-2"
+                        style={{ border: "1px solid var(--slate-200)", background: "var(--bg-primary)", color: "var(--slate-900)", opacity: loadingMore ? 0.6 : 1 }}>
+                        {loadingMore ? "Loading…" : `Load ${Math.min(PAGE_SIZE, total - cutoffs.length, MAX_LOADED_ROWS - cutoffs.length)} more`}
+                      </button>
+                      {sortBy !== "percentile-desc" && (
+                        <span className="text-xs" style={{ color: "var(--slate-500)" }}>
+                          Sorting applies to the results loaded so far.
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             )}

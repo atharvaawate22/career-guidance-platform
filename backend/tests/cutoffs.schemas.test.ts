@@ -181,3 +181,29 @@ describe('cutoffsMetaQuerySchema', () => {
     ).toBe(false);
   });
 });
+
+describe('cutoffsQuerySchema pagination', () => {
+  it('leaves limit/offset undefined when absent (the controller applies 100 / 0)', () => {
+    const r = cutoffsQuerySchema.parse({});
+    expect(r.limit).toBeUndefined();
+    expect(r.offset).toBeUndefined();
+  });
+
+  it('parses numeric strings', () => {
+    const r = cutoffsQuerySchema.parse({ limit: '100', offset: '200' });
+    expect(r.limit).toBe(100);
+    expect(r.offset).toBe(200);
+  });
+
+  it.each([
+    [{ limit: '0' }],
+    [{ limit: '501' }],
+    [{ limit: '1.5' }],
+    [{ limit: 'abc' }],
+    [{ offset: '-1' }],
+    [{ offset: '10001' }],
+    [{ limit: ['100', '200'] }],
+  ])('rejects %j', (input) => {
+    expect(cutoffsQuerySchema.safeParse(input).success).toBe(false);
+  });
+});

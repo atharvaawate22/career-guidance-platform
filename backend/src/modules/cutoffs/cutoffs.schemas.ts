@@ -8,6 +8,10 @@ import {
   VALID_PREDICTOR_GENDERS,
 } from '../predictor/predictor.schemas';
 import { getMinorityGroupDefinitions } from '../../utils/minorityStatus';
+import {
+  MAX_CUTOFFS_LIMIT,
+  MAX_CUTOFFS_OFFSET,
+} from './cutoffs.types';
 
 /**
  * Query schemas for the public cutoffs endpoints.
@@ -210,6 +214,26 @@ export const cutoffsQuerySchema = z.object({
           error: 'Unknown minority group.',
         }),
       )
+      .optional(),
+  ),
+
+  // Pagination. Absent = first page of DEFAULT_CUTOFFS_LIMIT rows (resolved
+  // in the controller so an explicit default and an absent one share a cache
+  // entry). Bounded because both land in the cache key.
+  limit: singleValued('limit').transform((v) => (v === undefined ? undefined : Number(v))).pipe(
+    z
+      .number()
+      .int('limit must be a whole number.')
+      .min(1, `limit must be between 1 and ${MAX_CUTOFFS_LIMIT}.`)
+      .max(MAX_CUTOFFS_LIMIT, `limit must be between 1 and ${MAX_CUTOFFS_LIMIT}.`)
+      .optional(),
+  ),
+  offset: singleValued('offset').transform((v) => (v === undefined ? undefined : Number(v))).pipe(
+    z
+      .number()
+      .int('offset must be a whole number.')
+      .min(0, `offset must be between 0 and ${MAX_CUTOFFS_OFFSET}.`)
+      .max(MAX_CUTOFFS_OFFSET, `offset must be between 0 and ${MAX_CUTOFFS_OFFSET}.`)
       .optional(),
   ),
 });

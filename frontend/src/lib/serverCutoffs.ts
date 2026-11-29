@@ -128,8 +128,8 @@ export async function fetchCollegeCutoffs(
 
 /**
  * A representative server-rendered dataset for /cutoffs: the top closing
- * cutoffs of CAP Round 1 (highest percentiles first, capped at 500 by the
- * backend). Used purely as crawlable initial content.
+ * cutoffs of CAP Round 1 (highest percentiles first; one page of 100, which
+ * is all the /cutoffs table shows). Used purely as crawlable initial content.
  */
 export async function fetchTopCutoffs(year: string): Promise<CutoffRow[]> {
   if (!BACKEND) return [];
@@ -137,7 +137,7 @@ export async function fetchTopCutoffs(year: string): Promise<CutoffRow[]> {
   if (PROXY_TOKEN) headers["x-internal-proxy-token"] = PROXY_TOKEN;
   try {
     const res = await fetch(
-      `${BACKEND}/api/v1/cutoffs?year=${year}&round=1`,
+      `${BACKEND}/api/v1/cutoffs?year=${year}&round=1&limit=100`,
       { headers, next: { revalidate: CUTOFFS_REVALIDATE_SECONDS } },
     );
     if (!res.ok) return [];

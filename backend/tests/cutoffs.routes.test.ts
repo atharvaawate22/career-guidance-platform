@@ -104,3 +104,31 @@ describe('GET /api/v1/cutoffs/college/:code', () => {
     expect(getCollegeCutoffsMock).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('GET /api/v1/cutoffs pagination', () => {
+  it('defaults to the first page of 100 and shares the cache entry with an explicit default', async () => {
+    getCutoffsMock.mockClear();
+    getCutoffsMock.mockResolvedValue({ rows: [row], total: 1 });
+
+    await request(app).get('/api/v1/cutoffs?category=VJ');
+    expect(getCutoffsMock).toHaveBeenCalledTimes(1);
+    expect(getCutoffsMock.mock.calls[0][0]).toMatchObject({ limit: 100, offset: 0 });
+
+    const explicit = await request(app).get('/api/v1/cutoffs?category=VJ&limit=100&offset=0');
+    expect(explicit.headers['x-cache-source']).toBe('memory');
+    expect(getCutoffsMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes limit and offset through for the next page', async () => {
+    getCutoffsMock.mockClear();
+    getCutoffsMock.mockResolvedValue({ rows: [row], total: 250 });
+
+    await request(app).get('/api/v1/cutoffs?category=NT1&limit=100&offset=100');
+    expect(getCutoffsMock.mock.calls[0][0]).toMatchObject({ limit: 100, offset: 100 });
+  });
+
+  it('400s an out-of-range limit', async () => {
+    const res = await request(app).get('/api/v1/cutoffs?limit=1000');
+    expect(res.status).toBe(400);
+  });
+});
