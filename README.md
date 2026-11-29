@@ -205,12 +205,13 @@ Backend and frontend each have their own `.env.example` (`backend/.env.example`,
 `frontend/.env.example`) — copy those rather than typing variables from
 scratch. Key backend variables:
 
-- `PORT`, `DATABASE_URL` (or discrete `DB_*` vars), `DB_POOL_MAX`
+- `PORT`, `DATABASE_URL` (or discrete `DB_*` vars), `DB_POOL_MAX` (default 10)
+- `MIGRATION_DATABASE_URL` (optional — a direct/session-mode URL for migrations when `DATABASE_URL` is a transaction pooler; derived automatically for Supabase's port 6543, see `docs/FREE_TIER_PERFORMANCE.md`)
 - `JWT_SECRET`, `CSRF_SECRET`
 - `ADMIN_EMAIL`, `ADMIN_PASSWORD` (optional — seeds an initial admin user)
 - `EMAIL_PROVIDER` (`mock` or `smtp`), `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `GOOGLE_REFRESH_TOKEN`, `GOOGLE_CALENDAR_ID` (optional — mock meeting links used if unset)
-- `REDIS_URL` (optional — caching/rate-limiting disabled gracefully if unset)
+- `REDIS_URL` (optional — caching/rate-limiting disabled gracefully if unset); `REDIS_CONNECT_TIMEOUT_MS` / `REDIS_COMMAND_TIMEOUT_MS` (default 500 each)
 - `GEMINI_API_KEY` (optional — RAG generation skipped if unset, chatbot falls back)
 - `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET` (optional — WhatsApp channel)
 - `SENTRY_DSN`, `ERROR_WEBHOOK_URL` (optional — error tracking)
@@ -219,6 +220,26 @@ Key frontend variables: `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_SITE_URL`,
 `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_CLIENT_ERROR_WEBHOOK_URL`.
 
 There are no `FEATURE_*` toggle env vars — every module is always registered.
+
+### Response compression happens at the edge, not in Express
+
+The backend deliberately does **not** use the `compression` middleware. It runs
+on 0.1 CPU (Render free), and the baseline load test
+(`loadtest/results/baseline.md`) showed CPU was the first thing to saturate;
+gzip-ing a 30–250 KB JSON body on every request would spend that same CPU
+again. Compression belongs in front of it:
+
+- **Browser reads** go through the Next.js `/api/*` edge proxy
+  (`frontend/src/lib/edgeProxy.ts`). Vercel's edge compresses those responses
+  (gzip/brotli) and caches them, so most repeat reads never reach the
+  backend at all. `compress: true` in `frontend/next.config.ts` covers
+  self-hosted Next.js.
+- **Anything served straight from the backend** (POSTs such as the predictor,
+  or a deployment without the proxy) should be compressed by whatever sits in
+  front of it (CDN or reverse proxy), not by Node.
+
+Measured effect of gzip on saved responses: about 7× smaller for reads and
+5–6× for predictor responses (`loadtest/results/after-fixes.md`).
 
 ---
 
