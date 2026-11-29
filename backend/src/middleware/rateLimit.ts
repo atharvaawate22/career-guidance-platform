@@ -19,6 +19,11 @@ function safeTokenEqual(a: string, b: string): boolean {
  * limiter gets its own RedisStore so PM2 cluster workers share counters via
  * Redis; when Redis is not configured the limiters fall back to the default
  * in-memory store, so dev / no-Redis environments work without any config.
+ *
+ * Every limiter sets `passOnStoreError: true` (fail open): if Redis is
+ * configured but unreachable or erroring, the request is let through
+ * unlimited instead of failing with a 500. A Redis outage then degrades to
+ * "no rate limiting" for its duration rather than taking down every route.
  */
 function makeStore(): InstanceType<typeof RedisStore> | undefined {
   const redisStoreConfig = createRedisStore();
@@ -34,6 +39,7 @@ export function createPublicPostLimiter(maxRequests: number, windowMs: number) {
     legacyHeaders: false,
     skip: (req) => req.method !== 'POST',
     store: makeStore(),
+    passOnStoreError: true,
     message: {
       success: false,
       error: {
@@ -74,6 +80,7 @@ export function createPublicGetLimiter(
       return req.ip ?? 'unknown';
     },
     store: makeStore(),
+    passOnStoreError: true,
     message: {
       success: false,
       error: {
@@ -90,6 +97,7 @@ export const predictorLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   store: makeStore(),
+  passOnStoreError: true,
   message: {
     success: false,
     error: {
@@ -105,6 +113,7 @@ export const bookingLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   store: makeStore(),
+  passOnStoreError: true,
   message: {
     success: false,
     error: {
@@ -120,6 +129,7 @@ export const chatbotLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   store: makeStore(),
+  passOnStoreError: true,
   message: {
     success: false,
     error: {
@@ -150,6 +160,7 @@ export const whatsappWebhookLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   store: makeStore(),
+  passOnStoreError: true,
   keyGenerator: (req) => {
     const body = req.body as {
       entry?: Array<{ changes?: Array<{ value?: { messages?: Array<{ from?: string }> } }> }>;
@@ -175,6 +186,7 @@ export const testimonialLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   store: makeStore(),
+  passOnStoreError: true,
   keyGenerator: (req) => {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     return email || req.ip || 'unknown';
@@ -194,6 +206,7 @@ export const authLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   store: makeStore(),
+  passOnStoreError: true,
   message: {
     success: false,
     error: {
