@@ -59,6 +59,35 @@ export async function cacheSet(
 }
 
 /**
+ * Raw-bytes variants for values that are already serialized (e.g. a full JSON
+ * response body). No JSON.parse/stringify and no UTF-8 decode on the way
+ * through: the bytes Redis returns are the bytes that get sent.
+ */
+export async function cacheGetBuffer(key: string): Promise<Buffer | null> {
+  const client = getRedis();
+  if (!client) return null;
+  try {
+    return await client.getBuffer(key);
+  } catch {
+    return null;
+  }
+}
+
+export async function cacheSetBuffer(
+  key: string,
+  value: Buffer,
+  ttlSeconds: number,
+): Promise<void> {
+  const client = getRedis();
+  if (!client) return;
+  try {
+    await client.setex(key, ttlSeconds, value);
+  } catch {
+    // Cache failure must never break the request.
+  }
+}
+
+/**
  * Delete all keys matching a glob pattern.
  *
  * Uses SCAN (O(1) per iteration) instead of KEYS (O(N) blocking) so that

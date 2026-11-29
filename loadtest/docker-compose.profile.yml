@@ -1,0 +1,10 @@
+# Second overlay, on top of docker-compose.perf.yml, for CPU profiling only:
+# runs the same resource-limited backend under `node --cpu-prof`, writing the
+# .cpuprofile into loadtest/results/profile/ when the process exits.
+# Used by loadtest/profile.sh.
+services:
+  backend-perf:
+    command: ["node", "--cpu-prof", "--cpu-prof-dir=/prof", "dist/server.js"]
+    user: root
+    volumes:
+      - ./loadtest/results/profile:/prof

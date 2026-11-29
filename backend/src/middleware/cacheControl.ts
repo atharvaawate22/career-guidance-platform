@@ -59,13 +59,17 @@ export function publicCache(options: PublicCacheOptions) {
     // Attach the header lazily so it is only set on a successful (2xx) JSON
     // response — error bodies emitted by the central error handler must not be
     // cached.
-    const originalJson = res.json.bind(res);
-    res.json = ((body: unknown) => {
+    // Wraps res.send, not res.json: res.json ends in res.send, so this covers
+    // both, and also routes that send a pre-serialized JSON body directly
+    // (see utils/responseCache.ts), which would otherwise go out with no
+    // shared-cache header and silently stop being edge-cached.
+    const originalSend = res.send.bind(res);
+    res.send = ((body?: unknown) => {
       if (res.statusCode >= 200 && res.statusCode < 300) {
         res.setHeader('Cache-Control', headerValue);
       }
-      return originalJson(body);
-    }) as Response['json'];
+      return originalSend(body);
+    }) as Response['send'];
 
     next();
   };
