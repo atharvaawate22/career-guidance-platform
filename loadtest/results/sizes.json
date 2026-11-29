@@ -1,0 +1,70 @@
+{
+  "measuredAt": "2026-11-29T04:53:29.250Z",
+  "samplesPerKind": 300,
+  "reads": {
+    "samples": 300,
+    "perRequest": {
+      "header": 1159.43,
+      "body": 131159.01333333334,
+      "total": 132318.44333333333,
+      "gzipTotal": 15109.693333333335,
+      "gzipRatio": 0.10636145377122894
+    },
+    "byEndpoint": {
+      "cutoffs_filtered": {
+        "share": 0.45,
+        "body": 182875.45185185186,
+        "gzipBody": 18380.94074074074,
+        "maxBody": 256979
+      },
+      "college_page": {
+        "share": 0.13666666666666666,
+        "body": 135932.9024390244,
+        "gzipBody": 11977.585365853658,
+        "maxBody": 255897
+      },
+      "cutoffs_unfiltered": {
+        "share": 0.09666666666666666,
+        "body": 244389,
+        "gzipBody": 21438,
+        "maxBody": 244389
+      },
+      "faqs": {
+        "share": 0.16666666666666666,
+        "body": 9946,
+        "gzipBody": 4097,
+        "maxBody": 9946
+      },
+      "cutoffs_meta": {
+        "share": 0.15,
+        "body": 33370.84444444445,
+        "gzipBody": 8578.2,
+        "maxBody": 41377
+      }
+    }
+  },
+  "predict": {
+    "samples": 300,
+    "perRequest": {
+      "header": 1079.0633333333333,
+      "body": 30086.47,
+      "total": 31165.533333333333,
+      "gzipTotal": 6176.616666666667,
+      "gzipRatio": 0.16943009044707913
+    },
+    "byEndpoint": {
+      "predict": {
+        "share": 1,
+        "body": 30086.47,
+        "gzipBody": 5097.553333333333,
+        "maxBody": 217841
+      }
+    }
+  },
+  "mixed": {
+    "perRequest": {
+      "total": 101972.57033333332,
+      "gzipTotal": 12429.770333333334
+    }
+  }
+}

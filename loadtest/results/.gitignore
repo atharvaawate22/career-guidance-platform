@@ -2,3 +2,4 @@ raw/*.csv.gz
 raw/*-backend.log.gz
 raw/*-monitor.csv
 samples/
+raw/full-run.log
