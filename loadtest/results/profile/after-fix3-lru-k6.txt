@@ -1,0 +1,31 @@
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 721     7.913554/s
+    checks_succeeded...: 100.00% 721 out of 721
+    checks_failed......: 0.00%   0 out of 721
+
+    ✓ status is 2xx
+
+    CUSTOM
+    x_cache_hit....................: 34.25% 247 out of 721
+
+    HTTP
+    http_req_duration..............: med=789.33ms p(95)=2.42s p(99)=3.07s
+      { expected_response:true }...: med=789.33ms p(95)=2.42s p(99)=3.07s
+    http_req_failed................: 0.00%  0 out of 721
+    http_reqs......................: 721    7.913554/s
+
+    EXECUTION
+    iteration_duration.............: med=805.06ms p(95)=2.53s p(99)=3.4s 
+    iterations.....................: 721    7.913554/s
+    vus............................: 2      min=0          max=22
+    vus_max........................: 50     min=50         max=50
+
+    NETWORK
+    data_received..................: 149 MB 1.6 MB/s
+    data_sent......................: 124 kB 1.4 kB/s
+
+
+

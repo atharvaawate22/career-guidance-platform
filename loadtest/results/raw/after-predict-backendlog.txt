@@ -1,0 +1,8 @@
+k6 exit code: 99 (99 = a threshold was crossed)
+pool connect timeouts:      3928
+statement timeouts:         0
+slow query warnings:        10415
+database query errors:      3937
+5xx responses logged:       10904
+429 responses logged:       0
+container restarts / OOM:   restarts=0 oomkilled=false

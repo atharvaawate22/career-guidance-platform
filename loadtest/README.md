@@ -105,6 +105,25 @@ LEVELS=5,10 HOLD=10 RAMP=2 bash loadtest/run.sh mixed
 | `<name>-monitor.csv` | Resource samples | no (size) |
 | `<name>-backend.log.gz` | Full backend log | no (size) |
 
+### Options and extra tools
+
+- `LABEL=<name> ./loadtest/run.sh reads` writes results under `<name>` instead
+  of the script name (e.g. `after-reads`), so a re-run doesn't overwrite the baseline.
+- `PERF_DB_POOL_MAX=10 ./loadtest/run.sh reads` sets the backend's pool size.
+  The overlay defaults to 5, which reproduces `baseline.md`; the app's own
+  default is 10 since `perf/fixes`.
+- `SIZES_OUT=sizes-after.json node loadtest/measure-sizes.mjs` writes the size
+  report to another file (default `results/sizes.json`).
+- `./loadtest/profile.sh <label>` CPU-profiles `GET /api/v1/cutoffs` at 8 req/s
+  for 90 s (`RATE`, `DURATION` to change), using `node --cpu-prof` through
+  `docker-compose.profile.yml`. It writes `results/profile/<label>-summary.md`
+  (self time by category and top functions, via `summarize-profile.mjs`) and
+  the k6 output; the `.cpuprofile` itself (open it in Chrome DevTools) is
+  git-ignored.
+
+Results after the fixes on `perf/fixes` are in
+[`results/after-fixes.md`](results/after-fixes.md).
+
 ## Tear down
 
 ```bash

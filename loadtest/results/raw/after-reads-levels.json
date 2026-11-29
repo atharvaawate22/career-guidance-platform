@@ -1,0 +1,262 @@
+{
+  "levels": [
+    {
+      "level": 5,
+      "achievedRps": 5,
+      "reqs": 200,
+      "p50": 5.027596,
+      "p95": 52.23676,
+      "p99": 172.082914,
+      "p95ByKind": {
+        "read": 52.23676
+      },
+      "errRate": 0,
+      "status": {
+        "200": 200
+      },
+      "timeouts": 0,
+      "dropped": 0,
+      "cacheHitRate": 0.3181818181818182,
+      "bytesPerReq": 42983.055,
+      "cpuAvg": 2.7495000000000003,
+      "cpuMax": 8.46,
+      "memMaxMiB": 54.05,
+      "pgActiveMax": 0,
+      "pass": true
+    },
+    {
+      "level": 10,
+      "achievedRps": 10,
+      "reqs": 400,
+      "p50": 3.730919,
+      "p95": 19.428855,
+      "p99": 117.795387,
+      "p95ByKind": {
+        "read": 19.428855
+      },
+      "errRate": 0,
+      "status": {
+        "200": 400
+      },
+      "timeouts": 0,
+      "dropped": 0,
+      "cacheHitRate": 0.4708029197080292,
+      "bytesPerReq": 49296.0775,
+      "cpuAvg": 4.039499999999999,
+      "cpuMax": 5.75,
+      "memMaxMiB": 62.96,
+      "pgActiveMax": 1,
+      "pass": true
+    },
+    {
+      "level": 15,
+      "achievedRps": 15,
+      "reqs": 600,
+      "p50": 3.488061,
+      "p95": 31.279537,
+      "p99": 200.977052,
+      "p95ByKind": {
+        "read": 31.279537
+      },
+      "errRate": 0,
+      "status": {
+        "200": 600
+      },
+      "timeouts": 0,
+      "dropped": 0,
+      "cacheHitRate": 0.5012165450121655,
+      "bytesPerReq": 48140.083333333336,
+      "cpuAvg": 5.5600000000000005,
+      "cpuMax": 8.12,
+      "memMaxMiB": 73.58,
+      "pgActiveMax": 0,
+      "pass": true
+    },
+    {
+      "level": 20,
+      "achievedRps": 20.025,
+      "reqs": 801,
+      "p50": 2.874031,
+      "p95": 40.487926,
+      "p99": 192.497187,
+      "p95ByKind": {
+        "read": 40.487926
+      },
+      "errRate": 0,
+      "status": {
+        "200": 801
+      },
+      "timeouts": 0,
+      "dropped": 0,
+      "cacheHitRate": 0.5805309734513274,
+      "bytesPerReq": 47252.04993757803,
+      "cpuAvg": 6.218500000000001,
+      "cpuMax": 9.32,
+      "memMaxMiB": 77.24,
+      "pgActiveMax": 1,
+      "pass": true
+    },
+    {
+      "level": 30,
+      "achievedRps": 30,
+      "reqs": 1200,
+      "p50": 3.013023,
+      "p95": 146.277223,
+      "p99": 282.583457,
+      "p95ByKind": {
+        "read": 146.277223
+      },
+      "errRate": 0,
+      "status": {
+        "200": 1200
+      },
+      "timeouts": 0,
+      "dropped": 0,
+      "cacheHitRate": 0.6102857142857143,
+      "bytesPerReq": 48441.21166666667,
+      "cpuAvg": 8.291500000000001,
+      "cpuMax": 9.86,
+      "memMaxMiB": 80.93,
+      "pgActiveMax": 0,
+      "pass": true
+    },
+    {
+      "level": 40,
+      "achievedRps": 40,
+      "reqs": 1600,
+      "p50": 3.002086,
+      "p95": 177.180056,
+      "p99": 351.58258,
+      "p95ByKind": {
+        "read": 177.180056
+      },
+      "errRate": 0,
+      "status": {
+        "200": 1600
+      },
+      "timeouts": 0,
+      "dropped": 0,
+      "cacheHitRate": 0.6167557932263814,
+      "bytesPerReq": 46437.99875,
+      "cpuAvg": 9.188421052631577,
+      "cpuMax": 11.03,
+      "memMaxMiB": 82.16,
+      "pgActiveMax": 0,
+      "pass": true
+    },
+    {
+      "level": 60,
+      "achievedRps": 59.7,
+      "reqs": 2388,
+      "p50": 43.01806,
+      "p95": 428.565995,
+      "p99": 678.676715,
+      "p95ByKind": {
+        "read": 428.565995
+      },
+      "errRate": 0,
+      "status": {
+        "200": 2388
+      },
+      "timeouts": 0,
+      "dropped": 0,
+      "cacheHitRate": 0.6423357664233577,
+      "bytesPerReq": 47378.22822445561,
+      "cpuAvg": 9.9365,
+      "cpuMax": 10.66,
+      "memMaxMiB": 84.55,
+      "pgActiveMax": 1,
+      "pass": true
+    },
+    {
+      "level": 80,
+      "achievedRps": 70.875,
+      "reqs": 2835,
+      "p50": 883.098752,
+      "p95": 3687.288824,
+      "p99": 17656.798888,
+      "p95ByKind": {
+        "read": 3687.288824
+      },
+      "errRate": 0,
+      "status": {
+        "200": 2835
+      },
+      "timeouts": 0,
+      "dropped": 181,
+      "cacheHitRate": 0.6816574027286508,
+      "bytesPerReq": 48243.416578483244,
+      "cpuAvg": 9.8065,
+      "cpuMax": 10.59,
+      "memMaxMiB": 101.2,
+      "pgActiveMax": 0,
+      "pass": false
+    },
+    {
+      "level": 100,
+      "achievedRps": 76.05,
+      "reqs": 3042,
+      "p50": 1103.79689,
+      "p95": 29999.992164,
+      "p99": 30000.661975,
+      "p95ByKind": {
+        "read": 29999.992164
+      },
+      "errRate": 0.07495069033530571,
+      "status": {
+        "0": 214,
+        "200": 2814,
+        "500": 14
+      },
+      "timeouts": 214,
+      "dropped": 479,
+      "cacheHitRate": 0.6928972917731221,
+      "bytesPerReq": 44999.86226166995,
+      "cpuAvg": 9.967999999999998,
+      "cpuMax": 10.7,
+      "memMaxMiB": 117.7,
+      "pgActiveMax": 3,
+      "pass": false
+    },
+    {
+      "level": 120,
+      "achievedRps": 98.175,
+      "reqs": 3927,
+      "p50": 929.673844,
+      "p95": 30000.231541,
+      "p99": 30000.872849,
+      "p95ByKind": {
+        "read": 30000.231541
+      },
+      "errRate": 0.19913419913419914,
+      "status": {
+        "0": 782,
+        "200": 3145
+      },
+      "timeouts": 703,
+      "dropped": 882,
+      "cacheHitRate": 0.6831728564878496,
+      "bytesPerReq": 37148.053730583146,
+      "cpuAvg": 9.9355,
+      "cpuMax": 10.96,
+      "memMaxMiB": 126.4,
+      "pgActiveMax": 0,
+      "pass": false
+    }
+  ],
+  "sustained": 60,
+  "total": {
+    "reqs": 19672,
+    "dataReceived": 866057087,
+    "failed": 1382,
+    "dropped": 1640,
+    "status": {
+      "0": 1368,
+      "200": 18290,
+      "500": 14
+    },
+    "p50": 437.791561,
+    "p95": 8371.650955,
+    "p99": 30000.554224
+  }
+}

@@ -3,8 +3,11 @@
 # flushes Redis, restarts the backend (empty in-process caches, fresh heap),
 # samples resources, runs k6, then summarizes the backend log and analyzes.
 #   ./loadtest/run.sh reads|predict|mixed     (from the repo root)
+# Optional: LABEL=<name> writes results under that name instead of the
+# script's (e.g. LABEL=after-reads); PERF_DB_POOL_MAX changes the pool size.
 set -euo pipefail
-NAME=${1:?reads|predict|mixed}
+SCRIPT=${1:?reads|predict|mixed}
+NAME=${LABEL:-$SCRIPT}
 cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
 export POSTGRES_PORT=${POSTGRES_PORT:-55432}
@@ -13,7 +16,9 @@ RAW=loadtest/results/raw
 mkdir -p "$RAW"
 
 docker exec cethub-redis redis-cli FLUSHALL >/dev/null
-$C restart backend-perf >/dev/null
+# Recreate (not just restart) so a changed PERF_DB_POOL_MAX takes effect.
+$C up -d --force-recreate --no-deps backend-perf >/dev/null
+sleep 5
 for _ in $(seq 1 60); do
   curl -s localhost:5055/api/v1/ready | grep -q '"ready":true' && break
   sleep 2
@@ -25,9 +30,9 @@ MON=$!
 trap 'kill $MON 2>/dev/null || true' EXIT
 
 set +e
-$C run --rm -e K6_CSV_TIME_FORMAT=unix_milli \
+$C run --rm --no-deps -e K6_CSV_TIME_FORMAT=unix_milli -e SUMMARY_LABEL="$NAME" \
   ${LEVELS:+-e LEVELS=$LEVELS} ${HOLD:+-e HOLD=$HOLD} ${RAMP:+-e RAMP=$RAMP} \
-  k6 run --quiet --out "csv=results/raw/$NAME.csv.gz" "$NAME.js"
+  k6 run --quiet --out "csv=results/raw/$NAME.csv.gz" "$SCRIPT.js"
 K6_EXIT=$?
 set -e
 kill $MON 2>/dev/null || true

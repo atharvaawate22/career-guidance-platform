@@ -88,7 +88,8 @@ export function doPredict() {
 }
 
 /** Writes the end-of-test summary as JSON next to the raw CSV. */
-export function summaryWriter(label) {
+export function summaryWriter(defaultLabel) {
+  const label = __ENV.SUMMARY_LABEL || defaultLabel;
   return (data) => ({
     [`results/raw/${label}-summary.json`]: JSON.stringify(data, null, 2),
     stdout: `\n${label}: ${data.metrics.http_reqs.values.count} requests, ` +

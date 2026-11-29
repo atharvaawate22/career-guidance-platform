@@ -46,7 +46,9 @@ services:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/career_guidance
       # Local snakeoil cert is self-signed.
       DB_SSL_REJECT_UNAUTHORIZED: "false"
-      DB_POOL_MAX: "5"
+      # 5 reproduces baseline.md; the app's own default is 10 since perf/fixes.
+      # Override per run: PERF_DB_POOL_MAX=10 ./loadtest/run.sh reads
+      DB_POOL_MAX: "${PERF_DB_POOL_MAX:-5}"
       REDIS_URL: redis://redis:6379
       JWT_SECRET: loadtest-only-jwt-secret-not-used-anywhere-else-0000
       FRONTEND_URL: http://localhost:3000
