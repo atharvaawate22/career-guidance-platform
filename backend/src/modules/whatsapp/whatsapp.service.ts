@@ -1,4 +1,5 @@
 import logger from '../../utils/logger';
+import { OUTBOUND_TIMEOUTS_MS } from '../../utils/timeout';
 import { getRedis } from '../../config/redis';
 
 const GRAPH_API_VERSION = 'v21.0';
@@ -85,6 +86,7 @@ export async function sendTextMessage(to: string, body: string): Promise<boolean
         type: 'text',
         text: { body },
       }),
+      signal: AbortSignal.timeout(OUTBOUND_TIMEOUTS_MS.whatsappSend),
     });
 
     if (!res.ok) {

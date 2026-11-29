@@ -1,5 +1,6 @@
 import dns from 'dns/promises';
 import logger from './logger';
+import { OUTBOUND_TIMEOUTS_MS, withTimeout } from './timeout';
 
 // Common misspellings of major email providers' second-level domain names.
 const SLD_TYPOS: Record<string, string> = {
@@ -75,14 +76,24 @@ export async function isEmailDomainDeliverable(email: string): Promise<boolean> 
 
   let deliverable = true;
   try {
-    const records = await dns.resolveMx(domain);
+    // c-ares retries a slow nameserver for a long time by default; cap it so a
+    // booking request isn't held up. ETIMEOUT takes the fail-open branch below.
+    const records = await withTimeout(
+      dns.resolveMx(domain),
+      OUTBOUND_TIMEOUTS_MS.dnsLookup,
+      () => Object.assign(new Error(`MX lookup timed out for ${domain}`), { code: 'ETIMEOUT' }),
+    );
     deliverable = records.length > 0;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === 'ENOTFOUND' || code === 'ENODATA') {
       // No MX records — some domains receive mail via an A record fallback.
       try {
-        await dns.resolve4(domain);
+        await withTimeout(
+          dns.resolve4(domain),
+          OUTBOUND_TIMEOUTS_MS.dnsLookup,
+          () => Object.assign(new Error(`A lookup timed out for ${domain}`), { code: 'ETIMEOUT' }),
+        );
         deliverable = true;
       } catch (aError) {
         const aCode = (aError as NodeJS.ErrnoException).code;

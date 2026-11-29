@@ -1,6 +1,7 @@
 import { query } from '../../config/database';
 import { buildCategoryCondition } from '../../utils/cutoffFilters';
 import logger from '../../utils/logger';
+import { OUTBOUND_TIMEOUTS_MS } from '../../utils/timeout';
 
 export interface CollegeMatch {
   college_code: string;
@@ -452,6 +453,9 @@ async function embedQuery(text: string): Promise<number[] | null> {
         Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
       },
       body: JSON.stringify({ text }),
+      // A cold or hung Edge Function must not stall the chat reply; a timeout
+      // lands in the catch below and is treated as "retrieval unavailable".
+      signal: AbortSignal.timeout(OUTBOUND_TIMEOUTS_MS.embed),
     });
     if (!res.ok) {
       logger.error('[chatbot] embed function returned non-2xx', {

@@ -1,4 +1,5 @@
 import logger from '../../utils/logger';
+import { OUTBOUND_TIMEOUTS_MS, withTimeout } from '../../utils/timeout';
 import { loadGoogle } from '../../utils/googleClient';
 
 interface CalendarEvent {
@@ -151,17 +152,22 @@ async function createCalendarEvent(event: CalendarEvent) {
     refresh_token: process.env.GOOGLE_REFRESH_TOKEN,
   });
   const calendar = google.calendar({ version: 'v3', auth });
-  const insertPromise = calendar.events.insert({
-    calendarId: process.env.GOOGLE_CALENDAR_ID || 'primary',
-    conferenceDataVersion: 1,
-    requestBody: event,
-  });
-  const timeoutPromise = new Promise<never>((_, reject) =>
-    setTimeout(
-      () => reject(new Error('Calendar API timeout after 20s')),
-      20000,
-    ),
+  const timeoutMs = OUTBOUND_TIMEOUTS_MS.calendarInsert;
+  // The request-level `timeout` makes gaxios abort the HTTP call itself; the
+  // race (whose timer is always cleared) also bounds token refresh and any
+  // retry the client does before the insert is sent.
+  const insertPromise = calendar.events.insert(
+    {
+      calendarId: process.env.GOOGLE_CALENDAR_ID || 'primary',
+      conferenceDataVersion: 1,
+      requestBody: event,
+    },
+    { timeout: timeoutMs },
   );
-  const response = await Promise.race([insertPromise, timeoutPromise]);
+  const response = await withTimeout(
+    insertPromise,
+    timeoutMs,
+    () => new Error(`Calendar API timeout after ${timeoutMs / 1000}s`),
+  );
   return response.data;
 }

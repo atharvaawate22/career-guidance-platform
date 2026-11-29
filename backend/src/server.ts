@@ -324,6 +324,24 @@ const initializeDatabase = async (): Promise<boolean> => {
   }
 };
 
+/**
+ * Node's defaults let one request occupy a socket for up to 300 s
+ * (requestTimeout) and the headers alone 60 s. On a 0.1-CPU instance a slow or
+ * stalled client then holds memory and a connection long after any real
+ * response would have been useful. 30 s is well above the slowest legitimate
+ * request (DB statement timeout is 10 s, the calendar insert 20 s) and well
+ * below the default. headersTimeout must not exceed requestTimeout.
+ */
+export const SERVER_REQUEST_TIMEOUT_MS = 30_000;
+
+export function applyServerTimeouts(server: {
+  requestTimeout: number;
+  headersTimeout: number;
+}): void {
+  server.requestTimeout = SERVER_REQUEST_TIMEOUT_MS;
+  server.headersTimeout = Math.min(server.headersTimeout, SERVER_REQUEST_TIMEOUT_MS);
+}
+
 export const startServer = async () => {
   // Validate JWT_SECRET is configured and strong enough
   const jwtSecret = process.env.JWT_SECRET || '';
@@ -353,6 +371,7 @@ export const startServer = async () => {
       logger.info('Server started in degraded mode: database is not ready');
     }
   });
+  applyServerTimeouts(server);
 
   const shutdown = async (signal: string) => {
     logger.info(`[shutdown] received ${signal}, draining connections`);

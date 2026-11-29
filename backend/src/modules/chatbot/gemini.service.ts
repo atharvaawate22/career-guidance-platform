@@ -12,6 +12,7 @@
  * the same defer/fallback path as a below-floor retrieval.
  */
 import logger from '../../utils/logger';
+import { OUTBOUND_TIMEOUTS_MS } from '../../utils/timeout';
 import { RagChunkMatch } from './chatbot.repository';
 
 /**
@@ -75,15 +76,14 @@ export async function generateGroundedAnswer(
   // timeout so a slow or hanging provider call can't stall the whole chatbot
   // request indefinitely; a timeout is treated the same as any other
   // generation failure — log and return null, caller falls through to defer.
-  const GENERATION_TIMEOUT_MS = 10_000;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), GENERATION_TIMEOUT_MS);
+  const GENERATION_TIMEOUT_MS = OUTBOUND_TIMEOUTS_MS.gemini;
+  const signal = AbortSignal.timeout(GENERATION_TIMEOUT_MS);
 
   try {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
+      signal,
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
         contents: [{ role: 'user', parts: [{ text: buildUserPrompt(question, chunks) }] }],
@@ -139,13 +139,11 @@ export async function generateGroundedAnswer(
 
     return text;
   } catch (error) {
-    if (controller.signal.aborted) {
+    if (signal.aborted) {
       logger.error('[gemini] generation timed out', { timeoutMs: GENERATION_TIMEOUT_MS });
     } else {
       logger.error('[gemini] generation error', error);
     }
     return null;
-  } finally {
-    clearTimeout(timeout);
   }
 }

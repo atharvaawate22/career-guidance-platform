@@ -4,6 +4,18 @@ import logger from '../utils/logger';
 
 let redis: Redis | null = null;
 
+/**
+ * Redis is a cache and a rate-limit counter here, never the source of truth,
+ * so a slow Redis must cost a request a few hundred ms at most, not seconds.
+ * Without these, ioredis waits 10 s to connect and has no per-command limit,
+ * so a stalled Redis would hold every cached route (and every rate-limited
+ * one) until the TCP connection gave up. On timeout the command rejects;
+ * cacheGet/cacheSet swallow that (cache miss) and the rate limiters fail
+ * open (passOnStoreError).
+ */
+export const REDIS_CONNECT_TIMEOUT_MS = Number(process.env.REDIS_CONNECT_TIMEOUT_MS || '500');
+export const REDIS_COMMAND_TIMEOUT_MS = Number(process.env.REDIS_COMMAND_TIMEOUT_MS || '500');
+
 export function getRedis(): Redis | null {
   if (!process.env.REDIS_URL) return null;
   if (!redis) {
@@ -11,6 +23,8 @@ export function getRedis(): Redis | null {
       maxRetriesPerRequest: 3,
       enableReadyCheck: true,
       lazyConnect: true,
+      connectTimeout: REDIS_CONNECT_TIMEOUT_MS,
+      commandTimeout: REDIS_COMMAND_TIMEOUT_MS,
     });
     redis.on('error', (err) => {
       logger.error('[redis] connection error', { message: err.message });
