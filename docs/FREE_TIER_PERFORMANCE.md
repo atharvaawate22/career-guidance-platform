@@ -84,11 +84,23 @@ postgresql://postgres.<ref>:<password>@aws-1-ap-southeast-1.pooler.supabase.com:
     on 6543 the app stops sending it and uses the driver's client-side
     `query_timeout` (`DB_STATEMENT_TIMEOUT_MS` + 1 s) instead. Postgres keeps
     running a timed-out query unless the limit is also set server-side, so set
-    it once on the role the app connects as (Supabase SQL editor):
+    a backstop on the role the app connects as (Supabase SQL editor):
     ```sql
-    ALTER ROLE postgres SET statement_timeout = '10s';
+    ALTER ROLE postgres SET statement_timeout = '30s';
+    -- check: SELECT rolconfig FROM pg_roles WHERE rolname = 'postgres';
+    -- undo:  ALTER ROLE postgres RESET statement_timeout;
     ```
-    This applies to every pooled server connection.
+    This applies to every pooled server connection. It is 30 s, not the app's
+    10 s, because `postgres` is not only the app's role: the loader scripts,
+    pg_cron jobs (`keep-render-warm`, `purge_unanswered_queries`, pg_net's
+    response cleanup, which has taken up to 5.2 s), the SQL editor and the
+    Supabase MCP all connect as it. Requests are still bounded at ~11 s by the
+    client-side `query_timeout`; the role setting only stops a runaway query
+    from running on indefinitely. Connections that send their own
+    `statement_timeout` (the app on 5432, and migrations) are unaffected,
+    because a startup parameter overrides the role default. Checked
+    2026-12-02: the role had no `statement_timeout` before (only
+    `search_path`); `ALTER ROLE ... SET` leaves that setting in place.
   - **Migrations.** `runMigrations()` holds a session-level advisory lock,
     which a transaction pooler cannot keep. On a
     `*.pooler.supabase.com:6543` URL it automatically opens a separate
