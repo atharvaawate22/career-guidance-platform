@@ -39,7 +39,7 @@ its own; the rest are correctness/safety changes this load test can't show.
 | 7 | Cache and send serialized JSON | `36a3bef` | `/cutoffs` profile at 8 req/s: **p95 2.4 s → 0.51 s, p50 789 → 14 ms, busy CPU 84 s → 36 s** for the same 721 requests. The biggest single gain. |
 | 4 | `/cutoffs` pages of 100 (was up to 500), frontend Load more | `e3a3de0` | Filtered `/cutoffs` body 178.6 → 41.4 KB, unfiltered 238.7 → 47.7 KB. |
 | 8 | Drop unused fields from the list | `f7f92ce` | Filtered body 41.4 → 31.2 KB, unfiltered 47.7 → 35.1 KB (another ~25%). Average read response 129.2 → 43.2 KB. |
-| 5 | Timeouts (fetch, DNS, Calendar, Redis, server) | `f2ddf05` | Not exercised by this mix (no outbound calls). Bounds worst-case request time: Gemini 10 s, embed 5 s, WhatsApp 10 s, DNS 3 s, Redis 500 ms, request 30 s. |
+| 5 | Timeouts (fetch, DNS, Calendar, Redis, server) | `f2ddf05` | Not exercised by this mix (no outbound calls). Bounds worst-case call time: Gemini 10 s, embed 5 s, WhatsApp 10 s, DNS 3 s, Redis 500 ms; clients get 30 s to send headers and 120 s to send a request (raised from 30 s in review so 50 MB admin uploads fit). |
 | 6 | No gzip in Express; compress at the edge | `77a1937` | Docs only. Gzip on the saved responses: reads 7.2×, predict 5.9× smaller. |
 | — | Predictor tiers cached as JSON text | `9192704` | Fixed the fix-3 regression: predict back from 20 to 30 req/s. |
 

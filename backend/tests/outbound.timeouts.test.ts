@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withTimeout, OUTBOUND_TIMEOUTS_MS } from '../src/utils/timeout';
-import { applyServerTimeouts, SERVER_REQUEST_TIMEOUT_MS } from '../src/server';
+import { applyServerTimeouts } from '../src/server';
 import { REDIS_COMMAND_TIMEOUT_MS, REDIS_CONNECT_TIMEOUT_MS } from '../src/config/redis';
 import { sendTextMessage } from '../src/modules/whatsapp/whatsapp.service';
 
@@ -50,10 +50,9 @@ describe('outbound fetch timeouts', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it('keeps every outbound limit well under the 30 s server request timeout', () => {
+  it('defines a positive limit for every outbound call', () => {
     for (const ms of Object.values(OUTBOUND_TIMEOUTS_MS)) {
       expect(ms).toBeGreaterThan(0);
-      expect(ms).toBeLessThan(SERVER_REQUEST_TIMEOUT_MS);
     }
   });
 });
@@ -64,10 +63,10 @@ describe('Redis and HTTP server timeouts', () => {
     expect(REDIS_COMMAND_TIMEOUT_MS).toBe(500);
   });
 
-  it('sets requestTimeout to 30 s and keeps headersTimeout within it', () => {
+  it('gives headers 30 s and the whole request 120 s (room for a 50 MB admin upload)', () => {
     const server = http.createServer();
     applyServerTimeouts(server);
-    expect(server.requestTimeout).toBe(30_000);
-    expect(server.headersTimeout).toBeLessThanOrEqual(30_000);
+    expect(server.headersTimeout).toBe(30_000);
+    expect(server.requestTimeout).toBe(120_000);
   });
 });

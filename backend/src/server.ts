@@ -325,21 +325,30 @@ const initializeDatabase = async (): Promise<boolean> => {
 };
 
 /**
- * Node's defaults let one request occupy a socket for up to 300 s
- * (requestTimeout) and the headers alone 60 s. On a 0.1-CPU instance a slow or
- * stalled client then holds memory and a connection long after any real
- * response would have been useful. 30 s is well above the slowest legitimate
- * request (DB statement timeout is 10 s, the calendar insert 20 s) and well
- * below the default. headersTimeout must not exceed requestTimeout.
+ * Limits on how long a client may take to SEND its request (Node enforces
+ * these while the request is being received; they do not bound how long the
+ * handler takes to respond, which the per-call timeouts in utils/timeout.ts
+ * and the DB statement timeout do).
+ *
+ * Node's defaults are 60 s for the headers and 300 s for the whole request,
+ * so a slow or stalled client can hold a socket and its memory for minutes
+ * on a 0.1-CPU instance.
+ *   - headersTimeout 30 s: no legitimate client needs longer to send headers;
+ *     this is the slow-loris guard.
+ *   - requestTimeout 120 s: the admin upload route accepts bodies up to 50 MB
+ *     (admin.upload.routes.ts), which needs ~3.5 Mbit/s to arrive within
+ *     120 s. 30 s would 408 a 20 MB PDF on a typical 5 Mbit/s uplink.
  */
-export const SERVER_REQUEST_TIMEOUT_MS = 30_000;
+export const SERVER_HEADERS_TIMEOUT_MS = 30_000;
+export const SERVER_REQUEST_TIMEOUT_MS = 120_000;
 
 export function applyServerTimeouts(server: {
   requestTimeout: number;
   headersTimeout: number;
 }): void {
   server.requestTimeout = SERVER_REQUEST_TIMEOUT_MS;
-  server.headersTimeout = Math.min(server.headersTimeout, SERVER_REQUEST_TIMEOUT_MS);
+  // Must not exceed requestTimeout.
+  server.headersTimeout = Math.min(SERVER_HEADERS_TIMEOUT_MS, SERVER_REQUEST_TIMEOUT_MS);
 }
 
 export const startServer = async () => {
