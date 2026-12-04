@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS updates (
 
 -- Index for chronological queries
 CREATE INDEX IF NOT EXISTS idx_updates_published_date 
-ON updates(published_date DESC);
+ON updates(published_date);
 
 -- ============================================================================
 -- TABLE: admin_users
@@ -152,7 +152,10 @@ CREATE TABLE IF NOT EXISTS bookings (
   meeting_purpose TEXT NOT NULL DEFAULT 'General admission guidance',
   meeting_time TIMESTAMPTZ NOT NULL,
   meet_link TEXT NOT NULL,
-  booking_status TEXT DEFAULT 'scheduled',
+  -- Same list as migrations/032_booking_status_check.sql.
+  booking_status TEXT NOT NULL DEFAULT 'scheduled'
+    CONSTRAINT bookings_booking_status_check
+    CHECK (booking_status IN ('scheduled', 'confirmed', 'rescheduled', 'cancelled', 'no_show', 'completed')),
   email_status TEXT DEFAULT 'pending',
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -271,6 +274,41 @@ BEGIN
     WHERE schemaname = 'public' AND tablename = 'testimonials' AND policyname = 'testimonials_public_read'
   ) THEN
     CREATE POLICY testimonials_public_read ON testimonials FOR SELECT USING (true);
+  END IF;
+END
+$$;
+
+-- Private tables: explicit deny-all for the Data API. The backend's database
+-- role bypasses RLS, so it is unaffected.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'admin_users' AND policyname = 'admin_users_no_access'
+  ) THEN
+    CREATE POLICY admin_users_no_access ON admin_users FOR ALL USING (false) WITH CHECK (false);
+  END IF;
+END
+$$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'bookings' AND policyname = 'bookings_no_access'
+  ) THEN
+    CREATE POLICY bookings_no_access ON bookings FOR ALL USING (false) WITH CHECK (false);
+  END IF;
+END
+$$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'guide_downloads' AND policyname = 'guide_downloads_no_access'
+  ) THEN
+    CREATE POLICY guide_downloads_no_access ON guide_downloads FOR ALL USING (false) WITH CHECK (false);
   END IF;
 END
 $$;
