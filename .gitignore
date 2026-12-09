@@ -73,3 +73,6 @@ scripts/parsed/
 # Root-level node_modules (only backend/ and frontend/ should have their own)
 /node_modules/
 
+
+# Predictor backtest data snapshot (regenerate with scripts/backtest/snapshot.ts)
+backend/scripts/backtest/.data/
