@@ -14,8 +14,8 @@
 /** Every cutoff row in the explorer for CUTOFF_YEAR (all CAP rounds). */
 export const CUTOFF_RECORDS_LABEL = "100,000+";
 
-/** What the predictor actually compares against: CAP Round I only. */
-export const PREDICTOR_RECORDS_LABEL = "38,000+";
+/** What the predictor compares against: every CAP round of CUTOFF_YEAR. */
+export const PREDICTOR_RECORDS_LABEL = CUTOFF_RECORDS_LABEL;
 
 /** Colleges with cutoff pages / in the explorer. */
 export const COLLEGE_COUNT = 390;

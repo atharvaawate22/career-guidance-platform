@@ -157,78 +157,55 @@ describe('predictor.service predictColleges', () => {
     expect(result.dream).toHaveLength(0);
   });
 
-  /**
-   * The tier boundaries used to be applied in JS here, and two tests pinned
-   * them by asserting that a college at exactly `rank - targetAbove` (7500) is
-   * Target not Dream, and one at exactly `rank + targetBelow` (11500) is Target
-   * not Safe. Classification now happens in SQL, so the contract this service
-   * owns is the *parameters* it derives and hands to the repository — those
-   * same two boundaries, just asserted where they now live.
-   */
-  it('derives the tier boundaries and relevance window from the rank', async () => {
+  // Classification happens in SQL, so the contract this service owns is the
+  // thresholds it derives from the rank and hands to the repository.
+  it('derives the tier thresholds from the rank and reports them in meta', async () => {
     getEligibleCollegesMock.mockResolvedValueOnce([]);
 
-    await service.predictColleges({ rank: 10000 });
+    const result = await service.predictColleges({ rank: 10000 });
 
-    // h = round(50 * sqrt(10000)) = 5000
-    //   targetAbove = round(0.5h) = 2500  -> dream/target boundary at 7500
-    //   targetBelow = round(0.3h) = 1500  -> target/safe  boundary at 11500
-    //   floorGap = ceilGap = h            -> window [5000, 15000]
     expect(getEligibleCollegesMock).toHaveBeenCalledWith(
       expect.objectContaining({
         effective_rank: 10000,
-        target_above: 2500,
-        target_below: 1500,
-        min_cutoff_rank: 5000,
-        max_cutoff_rank: 15000,
+        safe_from: 13500,
+        target_from: 9500,
+        dream_from: 4000,
       }),
     );
+    expect(result.meta).toMatchObject({ safeFrom: 13500, targetFrom: 9500, dreamFrom: 4000 });
   });
 
-  it('clamps the relevance window floor to 1 for very low ranks', async () => {
+  it.each([
+    // 6000 * 1.35 = 8100.000000000001 in floating point; a plain ceil gives 8101.
+    [6000, 8100, 5700, 2400],
+    // Fractional thresholds round up: a closing rank of 1 is below 1.35.
+    [1, 2, 1, 1],
+    [1001, 1352, 951, 401],
+  ])('thresholds for rank %i are exact integers', async (rank, safe, target, dream) => {
     getEligibleCollegesMock.mockResolvedValueOnce([]);
 
-    await service.predictColleges({ rank: 1 });
+    await service.predictColleges({ rank });
 
     expect(getEligibleCollegesMock).toHaveBeenCalledWith(
-      expect.objectContaining({ min_cutoff_rank: 1 }),
+      expect.objectContaining({ safe_from: safe, target_from: target, dream_from: dream }),
     );
   });
 
-  /**
-   * Regression for the flat `LIMIT 800` the repository used to apply after
-   * `ORDER BY cutoff_rank ASC` (hardest first), which could only ever truncate
-   * the Safe end of the list.
-   *
-   * At rank 150,000: h = round(50*sqrt(150000)) = 19,365, so the window spans
-   * [130,635, 169,365] — ~38,700 ranks through the densest part of the
-   * distribution. Dream and Target alone exhausted 800 rows and the student was
-   * shown an empty Safe tier. These rows are shaped the way the repository
-   * returns them now: classified in SQL and already capped per tier.
-   */
-  it('returns a populated Safe tier at a high rank', async () => {
-    const rank = 150000;
-    const tierRows = (tier: Tier, base: number, n: number) =>
+  it('keeps every row of each tier and orders them for display', async () => {
+    const rows = (tier: Tier, base: number, n: number) =>
       Array.from({ length: n }, (_, i) => makeCollege(`${tier}-${i}`, base + i, tier));
-
     getEligibleCollegesMock.mockResolvedValueOnce([
-      ...tierRows('dream', 130635, 200),
-      ...tierRows('target', 140317, 200),
-      ...tierRows('safe', 155811, 200),
+      ...rows('dream', 60000, 700),
+      ...rows('target', 110000, 500),
+      ...rows('safe', 162000, 100),
     ]);
 
-    const result = await service.predictColleges({ rank });
+    const result = await service.predictColleges({ rank: 120000 });
 
-    expect(result.safe).toHaveLength(200);
-    expect(result.target).toHaveLength(200);
-    expect(result.dream).toHaveLength(200);
-    // Every Safe row sits beyond the target/safe boundary (rank + targetBelow).
-    expect(result.safe.every((c) => Number(c.cutoff_rank) > rank + 5810)).toBe(true);
-    // Safe is displayed most-attainable-adjacent first...
-    expect(Number(result.safe[0].cutoff_rank)).toBe(155811);
-    // ...and Dream highest-rank (most attainable) first.
-    expect(Number(result.dream[0].cutoff_rank)).toBe(130834);
-    expect(result.meta.perTierLimit).toBe(200);
+    expect([result.safe.length, result.target.length, result.dream.length]).toEqual([100, 500, 700]);
+    // Safe: closest to the student first. Dream: most attainable first.
+    expect(result.safe[0].cutoff_rank).toBe(162000);
+    expect(result.dream[0].cutoff_rank).toBe(60699);
   });
 
   it('include_tfws=true path passes the flag through to repository', async () => {

@@ -22,7 +22,7 @@ const repo = new PredictorRepository();
 /**
  * Exercises every variable-width placeholder builder at once: a PWD_ category
  * (2 placeholders) plus include_tfws (1 more), gender (0), a minority group
- * with multiple aliases (1 + N), branches, cities, and both rank bounds. If the
+ * with multiple aliases (1 + N), branches and cities. If the
  * shared `p` counter ever desynchronises from `values`, this shape catches it.
  */
 const filters = {
@@ -35,11 +35,10 @@ const filters = {
   minority_groups: ['roman_catholics'],
   preferred_branches: ['Computer Engineering'],
   cities: ['Pune'],
-  min_cutoff_rank: 5000,
-  max_cutoff_rank: 15000,
   effective_rank: 10000,
-  target_above: 2500,
-  target_below: 1500,
+  safe_from: 13500,
+  target_from: 9500,
+  dream_from: 4000,
 };
 
 const lastCall = () => queryMock.mock.calls[0] as [string, unknown[]];
@@ -55,7 +54,7 @@ describe('PredictorRepository.getEligibleColleges', () => {
     const [sql] = lastCall();
 
     expect(sql).toMatch(/row_number\(\)\s+OVER\s*\(\s*PARTITION BY t\.tier/);
-    expect(sql).toMatch(/WHERE tier_rank <= 200/);
+    expect(sql).toMatch(/WHERE tier_rank <= CASE tier WHEN 'safe' THEN 100 ELSE 1200 END/);
     // The bug: a flat cap after `ORDER BY cutoff_rank ASC` could only ever
     // truncate the Safe end of the list.
     expect(sql).not.toMatch(/LIMIT 800/);
@@ -81,26 +80,27 @@ describe('PredictorRepository.getEligibleColleges', () => {
     }
   });
 
-  it('allocates the tier boundaries after every WHERE-clause parameter', async () => {
+  it('allocates the rank and tier thresholds after every filter parameter', async () => {
     await repo.getEligibleColleges(filters);
     const [, values] = lastCall();
 
-    expect(values.slice(-3)).toEqual([10000, 2500, 1500]);
+    expect(values.slice(-4)).toEqual([10000, 13500, 9500, 4000]);
   });
 
-  it('emits the same tier ladder the service used to apply in JS', async () => {
+  it('judges Safe on the base round, Target by Round III, Dream by the last round', async () => {
     await repo.getEligibleColleges(filters);
     const [sql, values] = lastCall();
 
-    // pRank = n-2, pAbove = n-1, pBelow = n
-    const n = values.length;
+    const n = values.length; // ..., rank, safe, target, dream
     const flat = sql.replace(/\s+/g, ' ');
 
+    expect(flat).toContain('FILTER (WHERE co.cap_round = $2) AS r1');
+    expect(flat).toContain('MAX(co.closing_rank) FILTER (WHERE co.cap_round <= 3) AS r3');
+    expect(flat).toContain('MAX(co.closing_rank) AS r4');
     expect(flat).toContain(
-      `WHEN d.cutoff_rank > $${n - 2}::int + $${n}::int THEN 'safe'`,
-    );
-    expect(flat).toContain(
-      `WHEN d.cutoff_rank >= $${n - 2}::int - $${n - 1}::int THEN 'target'`,
+      `CASE WHEN o.r1 >= $${n - 2}::int THEN 'safe' ` +
+        `WHEN o.r3 >= $${n - 1}::int THEN 'target' ` +
+        `WHEN o.r4 >= $${n}::int THEN 'dream' END AS tier`,
     );
   });
 
@@ -109,14 +109,15 @@ describe('PredictorRepository.getEligibleColleges', () => {
       year: 2025,
       cap_round: 1,
       effective_rank: 500,
-      target_above: 559,
-      target_below: 335,
+      safe_from: 675,
+      target_from: 475,
+      dream_from: 200,
     });
     const [sql, values] = lastCall();
 
     const used = [...sql.matchAll(/\$(\d+)/g)].map((m) => Number(m[1]));
     expect(Math.max(...used)).toBe(values.length);
-    expect(values.slice(-3)).toEqual([500, 559, 335]);
+    expect(values).toEqual([2025, 1, 500, 675, 475, 200]);
   });
 });
 

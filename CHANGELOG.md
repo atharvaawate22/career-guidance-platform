@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+- College predictor: Safe / Target / Dream now compare the student's rank with how far
+  last year's cutoffs went by Round I, Round III and the last round, replacing the
+  `50 * sqrt(rank)` window (evidence in `docs/predictor-backtest`)
+
 ### Added
 - Cutoffs database redesign: normalized `colleges` / `courses` / `cutoffs`
   schema replacing the flat `cutoff_data` table (migration 012); legacy table

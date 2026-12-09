@@ -30,6 +30,7 @@ interface CollegeOption {
   stage: string;
   cutoff_rank: number | null;
   cutoff_percentile: number;
+  reached_rank: number;
   year: number;
 }
 
@@ -41,10 +42,15 @@ interface PredictionResults {
     inputMode: "rank" | "percentile";
     effectiveRank: number;
     inputPercentile?: number;
-    windowFloor: number;
-    windowCeil: number;
+    safeFrom: number;
+    targetFrom: number;
+    dreamFrom: number;
   };
 }
+
+/** Cards shown per tier before "Show more", and added by each click. */
+const PAGE = 100;
+const FIRST_PAGE = { safe: PAGE, target: PAGE, dream: PAGE };
 
 function SectionLabel({ n, label, optional }: { n: number; label: string; optional?: boolean }) {
   return (
@@ -64,6 +70,7 @@ export default function PredictorForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [results, setResults] = useState<PredictionResults | null>(null);
+  const [visible, setVisible] = useState(FIRST_PAGE);
   const resultsRef = useRef<HTMLDivElement>(null);
   const fromDeepLink = useRef(false);
 
@@ -161,7 +168,7 @@ export default function PredictorForm() {
 
     if (hasValidationError) return;
 
-    setLoading(true); setError(""); setResults(null);
+    setLoading(true); setError(""); setResults(null); setVisible(FIRST_PAGE);
     try {
       const body: Record<string, unknown> = { year: PREDICTOR_YEAR, category: cat, gender: gen, include_tfws: includeTfws };
       if (selectedMinorityTypes.length > 0) body.minority_types = selectedMinorityTypes;
@@ -221,17 +228,25 @@ export default function PredictorForm() {
         </div>
         {colleges.length === 0 ? (
           <div className="card p-6 text-center text-sm" style={{ color: "var(--slate-500)" }}>
-            No {title.toLowerCase()} found with these filters.
+            {tier === "safe" && results && results.target.length > 0
+              ? "No seat is near-certain at this rank with these filters. Include plenty of Target colleges in your option form."
+              : `No ${title.toLowerCase()} found with these filters.`}
           </div>
         ) : (
           <div>
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-              {colleges.slice(0, 100).map(c => <PredictorResultCard key={c.id} college={c} tier={tier} />)}
+              {colleges.slice(0, visible[tier]).map(c => <PredictorResultCard key={c.id} college={c} tier={tier} />)}
             </div>
-            {colleges.length > 100 && (
-              <p className="mt-3 text-xs text-center px-4 py-2 rounded-lg" style={{ background: "var(--slate-100)", color: "var(--slate-500)" }}>
-                Showing top 100 of {colleges.length} — add more filters to narrow down
-              </p>
+            {colleges.length > visible[tier] && (
+              <div className="mt-4 text-center">
+                <button type="button" className="btn-outline"
+                  onClick={() => setVisible(v => ({ ...v, [tier]: v[tier] + PAGE }))}>
+                  Show more {title}
+                </button>
+                <p className="mt-2 text-xs" style={{ color: "var(--slate-600)" }}>
+                  Showing {visible[tier]} of {colleges.length}. Branch or city filters shorten the list.
+                </p>
+              </div>
             )}
           </div>
         )}
@@ -435,7 +450,7 @@ export default function PredictorForm() {
             <div className="rounded-xl p-3.5 mb-6 flex items-start gap-2.5 text-sm" style={{ background: "var(--primary-50)", border: "1px solid var(--primary-200)", color: "var(--slate-700)" }}>
               <svg width="18" height="18" className="shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="var(--primary-600)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg>
               <span>
-                These predictions are <strong>data-driven estimates based on {CUTOFF_YEAR} CAP Round&nbsp;I cutoffs</strong>. Actual cutoffs shift each year with exam difficulty, number of applicants, and seat-matrix changes — use this as guidance, not a guarantee.
+                These predictions are <strong>data-driven estimates based on {CUTOFF_YEAR} CAP cutoffs</strong>. Actual cutoffs shift each year with exam difficulty, number of applicants, and seat-matrix changes — use this as guidance, not a guarantee.
               </span>
             </div>
 
@@ -455,7 +470,7 @@ export default function PredictorForm() {
             </div>
 
             {/* Legend / meta */}
-            {results.meta?.windowFloor != null && (
+            {results.meta?.safeFrom != null && (
               <div className="card p-4 mb-8">
                 {results.meta.inputMode === "percentile" && (
                   <div className="mb-3 rounded-lg p-3 flex items-start gap-2 text-sm" style={{ background: "var(--warning-light)", border: "1px solid #fcd34d", color: "var(--slate-700)" }}>
@@ -471,14 +486,15 @@ export default function PredictorForm() {
                   </div>
                 )}
                 <div className="flex flex-wrap gap-4 text-sm mb-3">
-                  <span><strong style={{ color: "var(--success-600)" }}>Safe</strong> — comfortably competitive</span>
-                  <span><strong style={{ color: "var(--warning-500)" }}>Target</strong> — realistic, worth considering</span>
-                  <span><strong style={{ color: "var(--primary-500)" }}>Dream</strong> — competitive but worth a try</span>
+                  <span><strong style={{ color: "var(--success-600)" }}>Safe</strong> — likely in Round I, your backup</span>
+                  <span><strong style={{ color: "var(--warning-500)" }}>Target</strong> — realistic by Round II or III</span>
+                  <span><strong style={{ color: "var(--primary-500)" }}>Dream</strong> — a long shot in the last rounds</span>
                 </div>
                 <p className="text-xs" style={{ color: "var(--slate-600)", borderTop: "1px solid var(--slate-200)", paddingTop: ".5rem" }}>
-                  Showing colleges with cutoff ranks between{" "}
-                  <strong>{results.meta.windowFloor.toLocaleString()}</strong> and{" "}
-                  <strong>{results.meta.windowCeil.toLocaleString()}</strong>
+                  In {CUTOFF_YEAR}, Safe seats closed at rank{" "}
+                  <strong>{results.meta.safeFrom.toLocaleString()}</strong> or beyond in Round I, Target seats reached{" "}
+                  <strong>{results.meta.targetFrom.toLocaleString()}</strong> by Round III, and Dream seats reached{" "}
+                  <strong>{results.meta.dreamFrom.toLocaleString()}</strong> by the last round.
                 </p>
               </div>
             )}

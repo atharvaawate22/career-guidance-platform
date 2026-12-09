@@ -4,7 +4,7 @@ import { CUTOFF_YEAR } from "@/lib/dataYear";
 export const metadata: Metadata = {
   title: `MHT-CET ${CUTOFF_YEAR} College Predictor — Find Eligible Colleges by Percentile`,
   description:
-    `Enter your MHT-CET ${CUTOFF_YEAR} percentile or rank to see safe, target, and dream college options across Maharashtra. Based on CAP Round I cutoffs.`,
+    `Enter your MHT-CET ${CUTOFF_YEAR} percentile or rank to see safe, target, and dream college options across Maharashtra. Based on official CAP cutoffs.`,
   openGraph: {
     title: `MHT-CET ${CUTOFF_YEAR} College Predictor`,
     description:

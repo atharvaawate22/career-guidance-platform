@@ -44,7 +44,7 @@ export default function StructuredData() {
         browserRequirements: "Requires a modern web browser with JavaScript.",
         offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
         description:
-          `Free MHT-CET college predictor — enter your percentile or CAP rank to see Safe, Target, and Dream engineering colleges across Maharashtra, based on ${PREDICTOR_RECORDS_LABEL} official ${CUTOFF_YEAR} CAP Round I cutoff records.`,
+          `Free MHT-CET college predictor — enter your percentile or CAP rank to see Safe, Target, and Dream engineering colleges across Maharashtra, based on ${PREDICTOR_RECORDS_LABEL} official ${CUTOFF_YEAR} CAP cutoff records.`,
         provider: { "@id": `${SITE_URL}/#organization` },
         inLanguage: "en-IN",
       },

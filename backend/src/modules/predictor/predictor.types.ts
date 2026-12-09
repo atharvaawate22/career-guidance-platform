@@ -30,6 +30,8 @@ export interface CollegeOption {
   stage: string; // roman numeral of the CAP round (predictor is pinned to round 1)
   cutoff_rank: number | null;
   cutoff_percentile: number;
+  /** Closing rank that decided the tier: Round I (Safe), best by Round III (Target), best by the last round (Dream). */
+  reached_rank: number;
   year: number;
   /**
    * Assigned in SQL rather than in the service, so the row cap can be applied
@@ -46,10 +48,10 @@ export interface PredictorResponse {
     inputMode: 'rank' | 'percentile';
     effectiveRank: number;
     inputPercentile?: number;
-    windowFloor: number;
-    windowCeil: number;
-    /** Rows returned per tier, so the UI can say "top N of M" instead of silently truncating. */
-    perTierLimit: number;
+    /** Tier thresholds as last year's closing ranks (TIER_MARGINS in the service). */
+    safeFrom: number;
+    targetFrom: number;
+    dreamFrom: number;
   };
 }
 
@@ -63,15 +65,13 @@ export interface PredictorFilters {
   preferred_branches?: string[];
   cities?: string[];
   include_tfws?: boolean;
-  min_cutoff_rank?: number;
-  max_cutoff_rank?: number;
   /**
-   * Tier-classification inputs, mirroring getDynamicThresholds() in the
-   * service. Required rather than optional on purpose: there is exactly one
-   * caller, and omitting them would silently mis-tier every row rather than
-   * failing, so `tsc` should prove they are passed.
+   * The student's rank and the tier thresholds derived from it in the service.
+   * Required on purpose: omitting one would silently mis-tier every row, so
+   * `tsc` should prove they are passed.
    */
   effective_rank: number;
-  target_above: number;
-  target_below: number;
+  safe_from: number;
+  target_from: number;
+  dream_from: number;
 }

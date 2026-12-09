@@ -8,6 +8,7 @@ interface Props {
     id: string; college_code: string; college_name: string;
     branch: string; category: string; college_status: string | null;
     stage: string; cutoff_rank: number | null; cutoff_percentile: number;
+    reached_rank: number;
   };
   tier: "safe" | "target" | "dream";
 }
@@ -28,6 +29,10 @@ function formatRound(stage: string | null) {
 export default function PredictorResultCard({ college, tier }: Props) {
   const t = TIER[tier];
   const minority = getMinorityStatusLabel(college.college_status);
+  // Target and Dream are decided by later rounds, so show how far those went
+  // when it is further than Round I (the "Cutoff Rank" above it).
+  const openedFurther =
+    tier !== "safe" && college.cutoff_rank != null && college.reached_rank > college.cutoff_rank;
 
   return (
     <article
@@ -101,6 +106,12 @@ export default function PredictorResultCard({ college, tier }: Props) {
             </div>
           </div>
         </div>
+        {openedFurther && (
+          <p className="text-xs mt-2.5" style={{ color: "var(--slate-600)" }}>
+            Went up to rank <strong>{college.reached_rank.toLocaleString()}</strong>{" "}
+            {tier === "target" ? "by Round III" : "by the last round"}
+          </p>
+        )}
       </div>
     </article>
   );
