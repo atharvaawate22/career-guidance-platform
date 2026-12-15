@@ -1,0 +1,89 @@
+name: CET notice watch
+
+# Twice a week, checks the official State CET Cell notices page and opens a
+# GitHub issue (assigned to the repo owner, so GitHub emails it) listing any
+# new notice that matters to MHT-CET PCM students. It only reports: add the
+# notice to cethub.in /updates by hand in the admin panel, then close the issue.
+#
+# Replaces the Claude scheduled task "mhtcet-updates-watch", which needs the
+# Claude desktop app open. Filtering and the start date live in
+# .github/scripts/cet_notice_watch.py.
+#
+# Notices already reported are remembered through the hidden "keys" line in
+# each issue with the cet-notice label, so closing an issue never re-reports it.
+# If the page is blocked or changes layout the run fails, and GitHub emails
+# the failure.
+
+on:
+  schedule:
+    # 03:30 UTC = 9:00 IST, Tuesdays and Fridays.
+    - cron: '30 3 * * 2,5'
+  workflow_dispatch:
+    inputs:
+      since:
+        description: 'Report notices from this date (dd/mm/yyyy); blank = the default in the script'
+        required: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: cet-notice-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the official notices page
+        run: |
+          # The site returns 403 to non-browser user agents.
+          for i in 1 2 3; do
+            curl -sS -L --compressed --max-time 60 \
+              -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36" \
+              -o notices.html https://cetcell.mahacet.org/notices/ && break
+            sleep 30
+          done
+          test -s notices.html
+
+      - name: Collect notices already reported
+        run: |
+          gh label create cet-notice --color 1d76db \
+            --description "New official MHT-CET notice to add to /updates" 2>/dev/null || true
+          gh issue list --label cet-notice --state all --limit 500 --json body --jq '.[].body' \
+            | grep -o 'keys: [0-9a-f ]*' | sed 's/^keys: //' | tr ' ' '\n' | sed '/^$/d' > seen.txt || true
+          echo "$(wc -l < seen.txt) notice(s) reported before"
+
+      - name: Find new notices
+        id: find
+        env:
+          NOTICE_SINCE: ${{ inputs.since }}
+        run: |
+          python3 .github/scripts/cet_notice_watch.py notices.html seen.txt new_keys.txt > new.md
+          cat new.md
+          echo "count=$(grep -c . new.md || true)" >> "$GITHUB_OUTPUT"
+
+      - name: Open an issue
+        if: steps.find.outputs.count != '0'
+        run: |
+          {
+            echo "New notices on the [State CET Cell notices page](https://cetcell.mahacet.org/notices/):"
+            echo
+            cat new.md
+            echo
+            echo "To do: add the relevant ones to /updates in the cethub.in admin panel (bracketed category in the title, e.g. \`[Registration]\`), update the homepage banner if dates changed, then close this issue."
+            echo
+            echo "<!-- keys: $(tr '\n' ' ' < new_keys.txt) -->"
+          } > body.md
+          gh issue create \
+            --title "New MHT-CET notice(s): ${{ steps.find.outputs.count }} on $(date -u +%d-%b-%Y)" \
+            --label cet-notice \
+            --assignee "${{ github.repository_owner }}" \
+            --body-file body.md
