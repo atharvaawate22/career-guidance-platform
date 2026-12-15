@@ -108,7 +108,9 @@ describe('predictor.service predictColleges', () => {
     });
 
     expect(result.meta.inputMode).toBe('percentile');
-    expect(result.meta.effectiveRank).toBe(10000);
+    // Last year's rank, scaled by the default merit-list growth (1.14).
+    expect(result.meta.effectiveRank).toBe(11400);
+    expect(result.meta.rankGrowth).toBe(1.14);
     expect(result.safe.length).toBeGreaterThan(0);
     expect(result.target.length).toBeGreaterThan(0);
     expect(result.dream.length).toBeGreaterThan(0);
@@ -237,8 +239,9 @@ describe('predictor.service predictColleges', () => {
       estimateRankFromPercentileMock.mockResolvedValue(10000);
       getEligibleCollegesMock.mockResolvedValue(rows);
 
+      // 10000 on last year's list x 1.14 growth = rank 11400 this year.
       const byPercentile = await service.predictColleges({ percentile: 92.1234567, category: 'OPEN' });
-      const byRank = await service.predictColleges({ rank: 10000, category: 'OPEN' });
+      const byRank = await service.predictColleges({ rank: 11400, category: 'OPEN' });
 
       expect(getEligibleCollegesMock).toHaveBeenCalledTimes(1);
       expect(byRank.safe).toEqual(byPercentile.safe);
@@ -248,6 +251,7 @@ describe('predictor.service predictColleges', () => {
       expect(byPercentile.meta.inputPercentile).toBe(92.1234567);
       expect(byRank.meta.inputMode).toBe('rank');
       expect(byRank.meta.inputPercentile).toBeUndefined();
+      expect(byRank.meta.rankGrowth).toBeUndefined();
     });
 
     it('does not round: two percentiles that estimate different ranks query separately', async () => {

@@ -27,6 +27,11 @@ export class PredictorRepository {
    * (migration 025), which exists specifically for this query — see that file
    * for the before/after measurements.
    *
+   * All India quota rows are excluded: their percentile is a JEE Main
+   * percentile and their rank an All India rank, a different exam on a
+   * different scale. Mixed in, they made the 95th percentile read as rank
+   * ~5,400 instead of ~21,200 on the 2026 data.
+   *
    * Returns null ONLY when the table holds no usable point at all for
    * (year, ACTIVE_CAP_ROUND, stage 'I'). PredictorService maps that to a 422
    * RANK_ESTIMATION_FAILED. Every other case — percentile above the maximum
@@ -44,6 +49,7 @@ export class PredictorRepository {
         WHERE academic_year = $1
           AND cap_round = $2
           AND stage = 'I'
+          AND allotment_pool IS DISTINCT FROM 'AI'
           AND closing_rank IS NOT NULL
           AND closing_percentile IS NOT NULL
           AND closing_percentile <= $3::numeric
@@ -60,6 +66,7 @@ export class PredictorRepository {
         WHERE academic_year = $1
           AND cap_round = $2
           AND stage = 'I'
+          AND allotment_pool IS DISTINCT FROM 'AI'
           AND closing_rank IS NOT NULL
           AND closing_percentile IS NOT NULL
           AND closing_percentile >= $3::numeric

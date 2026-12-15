@@ -18,6 +18,24 @@ export const ACTIVE_CUTOFF_YEAR = Number(
 export const ACTIVE_CAP_ROUND = Number(process.env.ACTIVE_CAP_ROUND || '1');
 
 /**
+ * Expected merit-list growth from ACTIVE_CUTOFF_YEAR to the admission year in
+ * progress. A percentile is converted to a rank on last year's merit list, but
+ * this year's list is longer (13-26% a year since 2020), so the same
+ * percentile sits at a larger rank. The tier margins were tuned on real ranks,
+ * so the estimate is scaled up by this factor.
+ *
+ * Default 1.14 = median growth of the last three years (2024: 1.26, 2025: 1.14,
+ * 2026: 1.13), which in a walk-forward test came within a point of the real
+ * growth (docs/predictor-backtest). Once the new merit list is published, set
+ * PERCENTILE_RANK_GROWTH to (new list size / last year's list size). Invalid or
+ * non-positive values fall back to the default.
+ */
+export const PERCENTILE_RANK_GROWTH = (() => {
+  const v = Number(process.env.PERCENTILE_RANK_GROWTH);
+  return Number.isFinite(v) && v > 0 ? v : 1.14;
+})();
+
+/**
  * The year whose CAP *schedule* (registration/choice-filling/allotment dates)
  * the chatbot quotes. Deliberately separate from ACTIVE_CUTOFF_YEAR: cutoff
  * data is intentionally a year behind (last year's closing percentiles are

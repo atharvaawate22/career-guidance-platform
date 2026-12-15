@@ -7,6 +7,7 @@ import {
 import {
   ACTIVE_CUTOFF_YEAR,
   ACTIVE_CAP_ROUND,
+  PERCENTILE_RANK_GROWTH,
 } from '../../config/constants';
 import { cacheGetString, cacheSetString } from '../../config/redis';
 import { HttpError } from '../../utils/httpError';
@@ -152,7 +153,8 @@ export class PredictorService {
           },
         );
       }
-      effectiveRank = estimatedRank;
+      // The estimate is a rank on last year's merit list; this year's is longer.
+      effectiveRank = Math.max(1, Math.round(estimatedRank * PERCENTILE_RANK_GROWTH));
     }
 
     const thresholds = getTierThresholds(effectiveRank);
@@ -186,6 +188,7 @@ export class PredictorService {
       effectiveRank,
       inputPercentile:
         inputMode === 'percentile' ? Number(request.percentile) : undefined,
+      rankGrowth: inputMode === 'percentile' ? PERCENTILE_RANK_GROWTH : undefined,
       ...thresholds,
     };
     // tiersJson is `{"safe":[...],"target":[...],"dream":[...]}`; append meta

@@ -30,6 +30,7 @@ Step 3 writes `docs/predictor-backtest/RESULTS.md` (all numbers) and
 | `multiyear.js` | Out-of-year test on 2019-2026 (needs the sibling `cap-cutoff-analysis` project) |
 | `tune-f5.js` | Re-tunes the production margins: run after loading a new year, then update `TIER_MARGINS` |
 | `check-f5-inputs.js`, `check-f5-tail.js` | Percentile input, the Safe fallback, and the lowest ranks |
+| `check-percentile-growth.js` | Which merit-list growth factor to apply to percentile input |
 
 Re-run after loading new cutoff years. To test 2026→2027 later, change
 `TRAIN_YEAR`/`TEST_YEAR` in `lib/data.js`.

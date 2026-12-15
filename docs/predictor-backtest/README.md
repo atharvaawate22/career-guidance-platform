@@ -23,9 +23,18 @@ against this rule (64/64 requests identical). Findings from the checks before sh
   opened only 52-66% of the time. Past rank ~1,70,000 there is no honest Safe, and the
   page says so. With no fallback, 72% of ranks 80k-2L had a working Safe backup (98% with
   it), but every one of those students still had a listed college open in Round I.
-- **Percentile input is weaker than rank input** (Safe 71-88% against 80-92%). The
-  percentile-to-rank conversion uses last year's shorter merit list, so it understates
-  the rank by 13-32%. Multiplying by merit-list growth brings it back to 80-90%. Not done yet.
+- **Percentile input is scaled for merit-list growth.** The percentile-to-rank
+  conversion uses last year's shorter merit list, which understated ranks by 13-32%
+  (Safe 71-88%, Target 49-62%). The estimate is now multiplied by
+  `PERCENTILE_RANK_GROWTH` (default 1.14, the median of the last three years). In a
+  walk-forward test (`check-percentile-growth.js`) that gives Safe 79-90% and Target
+  64-78%, within a point of using the real growth. Set the env var to the real growth
+  once the new merit list is published.
+- **The percentile lookup had mixed in All India quota rows** (JEE Main percentiles,
+  All India ranks), loaded in August 2026. They made the 95th percentile read as rank
+  ~5,400 and the 60th as ~53,000, against ~21,200 and ~1,48,900 on Maharashtra rows.
+  The lookup now ignores them. The backtest used Maharashtra rows only, so its numbers
+  describe the fixed lookup.
 
 The rest of this file is the research that led here. "Current production" / F0 below
 means the old sqrt-window predictor.

@@ -140,6 +140,16 @@ describe('PredictorRepository.estimateRankFromPercentile', () => {
     expect(sql).toContain('FROM (VALUES (1)) AS anchor(one)');
   });
 
+  // All India rows carry JEE Main percentiles and All India ranks.
+  it('ignores All India quota rows in both brackets', async () => {
+    queryMock.mockResolvedValue({ rows: [{ cutoff_rank: 21200 }] });
+
+    await repo.estimateRankFromPercentile(2026, 95);
+    const [sql] = lastCall();
+
+    expect(sql.match(/AND allotment_pool IS DISTINCT FROM 'AI'/g)).toHaveLength(2);
+  });
+
   // Contract preserved from the previous implementation: only a total absence
   // of usable data yields null, which PredictorService maps to a 422.
   it('returns null only when the single row comes back null', async () => {

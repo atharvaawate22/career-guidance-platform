@@ -42,6 +42,7 @@ interface PredictionResults {
     inputMode: "rank" | "percentile";
     effectiveRank: number;
     inputPercentile?: number;
+    rankGrowth?: number;
     safeFrom: number;
     targetFrom: number;
     dreamFrom: number;
@@ -481,7 +482,11 @@ export default function PredictorForm() {
                       {results.meta.inputPercentile !== undefined && (
                         <span style={{ color: "var(--slate-500)" }}> (from {results.meta.inputPercentile.toFixed(4)} percentile)</span>
                       )}
-                      . This is an <strong>estimate</strong> derived from {CUTOFF_YEAR} percentile-to-rank data — for the most accurate results, enter your official CET rank.
+                      . This is an <strong>estimate</strong> from {CUTOFF_YEAR} percentile-to-rank data
+                      {results.meta.rankGrowth !== undefined && results.meta.rankGrowth !== 1 && (
+                        <>, raised {Math.round((results.meta.rankGrowth - 1) * 100)}% because the merit list grows each year</>
+                      )}
+                      . For the most accurate results, enter your official CET rank.
                     </span>
                   </div>
                 )}

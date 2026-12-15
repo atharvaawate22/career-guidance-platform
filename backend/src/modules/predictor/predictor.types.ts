@@ -48,6 +48,8 @@ export interface PredictorResponse {
     inputMode: 'rank' | 'percentile';
     effectiveRank: number;
     inputPercentile?: number;
+    /** Percentile mode only: merit-list growth applied to the estimated rank. */
+    rankGrowth?: number;
     /** Tier thresholds as last year's closing ranks (TIER_MARGINS in the service). */
     safeFrom: number;
     targetFrom: number;

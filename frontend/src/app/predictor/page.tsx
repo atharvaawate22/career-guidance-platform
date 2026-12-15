@@ -16,7 +16,7 @@ import { CUTOFF_YEAR } from "@/lib/dataYear";
  * checked against the predictor's real behaviour: the tier rule is
  * TIER_MARGINS in backend predictor.service.ts (backtested in
  * docs/predictor-backtest), and the percentile-to-rank estimate interpolates
- * CAP Round I closing pairs (estimateRankFromPercentile).
+ * CAP Round I closing pairs and is scaled by PERCENTILE_RANK_GROWTH.
  */
 const PREDICTOR_FAQ: { q: string; a: string }[] = [
   {
@@ -25,7 +25,7 @@ const PREDICTOR_FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Should I enter my percentile or my rank?",
-    a: `Your rank, as soon as you have it. A percentile is converted to an estimated rank by interpolating between the nearest percentile and rank pairs in the official ${CUTOFF_YEAR} Round I data, which is close but not exact, especially at very high percentiles where many students share almost the same score.`,
+    a: `Your rank, as soon as you have it. A percentile is converted to an estimated rank using the official ${CUTOFF_YEAR} Round I data, then raised to allow for this year's longer merit list: more students sit the exam every year, so the same percentile means a larger rank. The estimate is close but not exact, especially at very high percentiles where many students share almost the same score.`,
   },
   {
     q: "Why don't I see colleges that would be easy for me?",
