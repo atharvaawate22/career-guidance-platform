@@ -13,32 +13,31 @@ import { CUTOFF_YEAR } from "@/lib/dataYear";
  * Questions students actually have on this page (Nov 2026 rewrite). The old
  * set mixed real questions with keyword-shaped ones ("How does the MHT CET
  * college predictor work?") and filler ("Is it free?"). Every answer here is
- * checked against the predictor's real behaviour: the tier window is
- * h = 50 x sqrt(rank) (backend predictor.service.ts getDynamicThresholds), the
- * percentile-to-rank estimate interpolates CAP Round I closing pairs
- * (predictor.repository.ts estimateRankFromPercentile), and results are
- * capped per tier (PER_TIER_LIMIT = 200).
+ * checked against the predictor's real behaviour: the tier rule is
+ * TIER_MARGINS in backend predictor.service.ts (backtested in
+ * docs/predictor-backtest), and the percentile-to-rank estimate interpolates
+ * CAP Round I closing pairs and is scaled by PERCENTILE_RANK_GROWTH.
  */
 const PREDICTOR_FAQ: { q: string; a: string }[] = [
   {
     q: "What do Safe, Target and Dream mean?",
-    a: `They compare your rank with each seat's official ${CUTOFF_YEAR} CAP Round I closing rank. Safe: the seat closed at a noticeably larger rank number than yours (a lower merit position), so you would have cleared it comfortably. Target: it closed close to your rank, either side. Dream: it closed at a smaller rank number than yours (a higher merit position), so you would have needed a little luck. The band scales with your rank: at rank 10,000, Dream covers seats that closed between ranks 5,000 and 7,500, Target 7,500 to 11,500, and Safe 11,500 to 15,000.`,
+    a: `They compare your rank with how far each seat's official ${CUTOFF_YEAR} cutoff went. Safe: in Round I it closed at least 35% past your rank, so it is your backup for Round I. Target: by Round III it had reached about your rank, so it is realistic if you keep your options open in later rounds. Dream: even by the last round it only got part of the way to your rank, so it needs luck. At rank 10,000, Safe means Round I closed at 13,500 or beyond, Target means it reached 9,500 by Round III, and Dream means it reached 4,000 by the last round.`,
   },
   {
     q: "Should I enter my percentile or my rank?",
-    a: `Your rank, as soon as you have it. A percentile is converted to an estimated rank by interpolating between the nearest percentile and rank pairs in the official ${CUTOFF_YEAR} Round I data, which is close but not exact, especially at very high percentiles where many students share almost the same score.`,
+    a: `Your rank, as soon as you have it. A percentile is converted to an estimated rank using the official ${CUTOFF_YEAR} Round I data, then raised to allow for this year's longer merit list: more students sit the exam every year, so the same percentile means a larger rank. The estimate is close but not exact, especially at very high percentiles where many students share almost the same score.`,
   },
   {
     q: "Why don't I see colleges that would be easy for me?",
-    a: "The predictor only shows seats near your rank: roughly from one band better than you to one band worse (the same bands used for Safe, Target and Dream). Seats that closed at rank numbers far larger than yours are near-certain for you, so they are left out to keep the list useful. Your category, gender and any branch or city preferences narrow it further. To see everything, use the cutoff explorer, which lists every seat.",
+    a: "The Safe list stops at the 100 closest to your rank, because a few good backups are enough. Seats that closed far beyond your rank are left out. Your category, gender and any branch or city preferences narrow the list further, and the 100 are counted after those filters. To see everything, use the cutoff explorer, which lists every seat.",
   },
   {
     q: `Is ${CUTOFF_YEAR} data useful for my ${Number(CUTOFF_YEAR) + 1} attempt?`,
     a: `Yes, as a guide to which colleges and branches are within reach, not as exact numbers. Cutoffs move every year with exam difficulty, the number of candidates and seat changes. COEP's Computer Science (state-level OPEN), for example, closed at rank 243 in Round I of 2025 and at rank 150 in 2026. Treat your Safe list as realistic and your Dream list as a stretch, and check again when the ${Number(CUTOFF_YEAR) + 1} cutoffs are published during CAP.`,
   },
   {
-    q: "Why does the predictor use CAP Round I cutoffs?",
-    a: "Round I is the first and most complete round, when almost every seat is still available, so it is the most reliable baseline. Later rounds usually close at larger rank numbers as seats free up, but not always, so a college that looks reachable only in Round IV is a risk, not a plan.",
+    q: "Which CAP rounds does the predictor use?",
+    a: "All of them. Safe is judged on Round I only, because that is when you need a backup. Target looks at how far the cutoff had gone by Round III, and Dream at how far it went by the last round. Later rounds often close at larger rank numbers as seats free up, but not always, so never rely on Dream colleges alone.",
   },
   {
     q: "Can the predictor guarantee my admission?",
@@ -68,7 +67,7 @@ export default function PredictorPage() {
             College Predictor
           </h1>
           <p className="text-sm" style={{ color: "var(--slate-500)" }}>
-            Based on {CUTOFF_YEAR} CAP Round I cutoffs. Enter your percentile or rank to see eligible colleges.
+            Based on {CUTOFF_YEAR} CAP cutoffs from every round. Enter your percentile or rank to see eligible colleges.
             Results are indicative, not guaranteed.
           </p>
         </div>

@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed
+- College predictor: Safe / Target / Dream now compare the student's rank with how far
+  last year's cutoffs went by Round I, Round III and the last round, replacing the
+  `50 * sqrt(rank)` window (evidence in `docs/predictor-backtest`)
+- College predictor: percentile input is scaled by expected merit-list growth
+  (`PERCENTILE_RANK_GROWTH`, default 1.14)
+
+### Fixed
+- College predictor: the percentile-to-rank estimate no longer uses All India quota
+  rows, whose JEE Main percentiles made some estimates several times too small
+
 ### Added
 - Cutoffs database redesign: normalized `colleges` / `courses` / `cutoffs`
   schema replacing the flat `cutoff_data` table (migration 012); legacy table

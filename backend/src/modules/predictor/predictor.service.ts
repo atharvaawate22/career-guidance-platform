@@ -7,7 +7,7 @@ import {
 import {
   ACTIVE_CUTOFF_YEAR,
   ACTIVE_CAP_ROUND,
-  PER_TIER_LIMIT,
+  PERCENTILE_RANK_GROWTH,
 } from '../../config/constants';
 import { cacheGetString, cacheSetString } from '../../config/redis';
 import { HttpError } from '../../utils/httpError';
@@ -27,9 +27,8 @@ type PredictorMeta = PredictorResponse['meta'];
  * requests that land on the same rank get byte-identical results, and the
  * per-request parts of the response (inputMode, inputPercentile, the window)
  * are rebuilt for each caller. Percentile is NOT rounded: on the 2026 R1 data
- * a 0.01 step moves the estimated rank by under 5% of the tier window near
- * the top, but by 75-95% of it in sparse bands (around 95, 70 and 60), which
- * would visibly reshuffle Safe/Target/Dream for those students.
+ * a 0.01 step can move the estimated rank a lot in sparse bands (around 95, 70
+ * and 60), which would visibly reshuffle Safe/Target/Dream for those students.
  *
  * What it buys: a rank-mode request and any percentile that maps to the same
  * rank share one entry; request fields the query ignores (homeUniversity,
@@ -47,33 +46,30 @@ type PredictorMeta = PredictorResponse['meta'];
 function tiersCacheKey(filters: Record<string, unknown>): string {
   // Under the "cutoffs:" prefix on purpose: scripts/lib/bustCutoffsCache.js
   // deletes "cutoffs:*" after a data load, so these entries are busted too.
-  return `cutoffs:predictor-tiers:v1:${stableStringify(filters)}`;
+  return `cutoffs:predictor-tiers:v2:${stableStringify(filters)}`;
 }
 
 /**
- * Rank-only windowing (Formula A): h = 50 * sqrt(rank)
- * Full relevant window: [rank - h, rank + h]
+ * Tier rule: how far did last year's cutoff get, compared with this student?
  *
- * Zone split over full window (2h total):
- * - Dream: 25%  => [rank - h, rank - 0.5h]
- * - Target: 40% => (rank - 0.5h, rank + 0.3h]
- * - Safe: 35%   => (rank + 0.3h, rank + h]
+ *   Safe   : in Round I it closed 35% past their rank    r1 >= rank * 1.35
+ *   Target : by Round III it reached about their rank    r3 >= rank * 0.95
+ *   Dream  : by the last round it got at least 40% there r4 >= rank * 0.40
+ *
+ * The margins come from a walk-forward backtest on the 2019-2026 cutoffs
+ * (docs/predictor-backtest). Re-tune them there after loading a new year.
  */
-function getDynamicThresholds(rank: number): {
-  targetAbove: number;
-  targetBelow: number;
-  floorGap: number;
-  ceilGap: number;
-} {
-  const h = Math.round(50 * Math.sqrt(rank));
-  const targetAbove = Math.round(0.5 * h);
-  const targetBelow = Math.round(0.3 * h);
-  // floorGap and ceilGap are currently equal (both = h), so the relevance
-  // window is symmetric around the student's rank. If the thresholds are
-  // ever made asymmetric, update min/max_cutoff_rank below accordingly.
-  const floorGap = h;
-  const ceilGap = h;
-  return { targetAbove, targetBelow, floorGap, ceilGap };
+export const TIER_MARGINS = { safe: 1.35, target: 0.95, dream: 0.4 } as const;
+
+function getTierThresholds(rank: number) {
+  // Closing ranks are integers, so ">= x" equals ">= ceil(x)". Rounding first
+  // removes float noise such as 20000 * 1.35 = 27000.000000000004.
+  const from = (margin: number) => Math.ceil(Number((rank * margin).toFixed(4)));
+  return {
+    safeFrom: from(TIER_MARGINS.safe),
+    targetFrom: from(TIER_MARGINS.target),
+    dreamFrom: from(TIER_MARGINS.dream),
+  };
 }
 
 export class PredictorService {
@@ -157,14 +153,14 @@ export class PredictorService {
           },
         );
       }
-      effectiveRank = estimatedRank;
+      // The estimate is a rank on last year's merit list; this year's is longer.
+      effectiveRank = Math.max(1, Math.round(estimatedRank * PERCENTILE_RANK_GROWTH));
     }
 
-    const { targetAbove, targetBelow, floorGap, ceilGap } =
-      getDynamicThresholds(effectiveRank);
+    const thresholds = getTierThresholds(effectiveRank);
 
-    // Everything the eligibility query depends on. The tier boundaries and
-    // window are derived from effectiveRank, so the rank stands in for them.
+    // Everything the eligibility query depends on. The tier thresholds are
+    // derived from effectiveRank, so the rank stands in for them.
     const queryInputs = {
       year: ACTIVE_CUTOFF_YEAR,
       cap_round: ACTIVE_CAP_ROUND,
@@ -181,12 +177,7 @@ export class PredictorService {
       tiersCacheKey({ ...queryInputs, include_tfws: !!request.include_tfws, rank: effectiveRank }),
       async () => ({
         value: JSON.stringify(
-          await this.loadTiers(queryInputs, effectiveRank, {
-            targetAbove,
-            targetBelow,
-            floorGap,
-            ceilGap,
-          }),
+          await this.loadTiers(queryInputs, effectiveRank, thresholds),
         ),
         cacheable: true,
       }),
@@ -197,9 +188,8 @@ export class PredictorService {
       effectiveRank,
       inputPercentile:
         inputMode === 'percentile' ? Number(request.percentile) : undefined,
-      windowFloor: Math.max(1, effectiveRank - ceilGap),
-      windowCeil: effectiveRank + floorGap,
-      perTierLimit: PER_TIER_LIMIT,
+      rankGrowth: inputMode === 'percentile' ? PERCENTILE_RANK_GROWTH : undefined,
+      ...thresholds,
     };
     // tiersJson is `{"safe":[...],"target":[...],"dream":[...]}`; append meta
     // as the last key, exactly where JSON.stringify({...tiers, meta}) puts it.
@@ -209,30 +199,20 @@ export class PredictorService {
   private async loadTiers(
     queryInputs: Omit<
       Parameters<PredictorRepository['getEligibleColleges']>[0],
-      'min_cutoff_rank' | 'max_cutoff_rank' | 'effective_rank' | 'target_above' | 'target_below'
+      'effective_rank' | 'safe_from' | 'target_from' | 'dream_from'
     >,
     effectiveRank: number,
-    { targetAbove, targetBelow, floorGap, ceilGap }: ReturnType<typeof getDynamicThresholds>,
+    { safeFrom, targetFrom, dreamFrom }: ReturnType<typeof getTierThresholds>,
   ): Promise<Tiers> {
-    // Apply relevance window in SQL to avoid scanning and transferring rows
-    // that will be discarded during post-processing.
+    // Classification happens in SQL so the row cap can apply per tier.
     const colleges = await predictorRepository.getEligibleColleges({
       ...queryInputs,
-      min_cutoff_rank: Math.max(1, effectiveRank - ceilGap),
-      max_cutoff_rank: effectiveRank + floorGap,
-      // Tier boundaries. Classification itself happens in SQL so the row cap
-      // can be applied per tier — see PER_TIER_LIMIT in the repository.
       effective_rank: effectiveRank,
-      target_above: targetAbove,
-      target_below: targetBelow,
+      safe_from: safeFrom,
+      target_from: targetFrom,
+      dream_from: dreamFrom,
     });
 
-    // Grouping only — the tier is already assigned. The relevance-window filter
-    // that used to run here was strictly weaker than what SQL now enforces:
-    // NULL cutoff_rank can't satisfy `closing_rank >= $min` (and is excluded
-    // again in the `tiered` CTE), closing_rank is an INTEGER column so it never
-    // arrives as NaN, and the [r - ceilGap, r + floorGap] bounds are applied in
-    // the WHERE clause with the lower bound additionally clamped to >= 1.
     const safe: CollegeOption[] = [];
     const target: CollegeOption[] = [];
     const dream: CollegeOption[] = [];

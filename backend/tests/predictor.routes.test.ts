@@ -37,7 +37,8 @@ describe('POST /api/v1/predict (pre-serialized response)', () => {
     expect(Object.keys(res.body)).toEqual(['success', 'data']);
     expect(res.body.success).toBe(true);
     expect(res.body.data.safe).toHaveLength(1);
-    expect(res.body.data.meta).toMatchObject({ inputMode: 'percentile', effectiveRank: 10000, inputPercentile: 92.1234567 });
+    // 10000 on last year's merit list x 1.14 growth.
+    expect(res.body.data.meta).toMatchObject({ inputMode: 'percentile', effectiveRank: 11400, inputPercentile: 92.1234567, rankGrowth: 1.14 });
     expect(JSON.stringify(res.body)).toBe(res.text);
   });
 });

@@ -157,7 +157,7 @@ export default function QuickPredict() {
       )}
 
       <p className="text-[11px] text-center mt-3" style={{ color: "var(--slate-500)" }}>
-        Free · No sign-up · Based on {PREDICTOR_RECORDS_LABEL} official {CUTOFF_YEAR} CAP Round I cutoffs
+        Free · No sign-up · Based on {PREDICTOR_RECORDS_LABEL} official {CUTOFF_YEAR} CAP cutoffs
       </p>
     </div>
   );

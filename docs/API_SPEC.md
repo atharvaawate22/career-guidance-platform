@@ -92,8 +92,13 @@ Response:
 }
 ```
 
-Classification logic handled entirely within the predictor service
-(`backend/src/modules/predictor`).
+Classification is handled entirely within the predictor module
+(`backend/src/modules/predictor`). With `rank` = the student's rank and last
+year's cutoffs: **Safe** if Round I closed at `rank × 1.35` or beyond,
+**Target** if any round up to III reached `rank × 0.95`, **Dream** if any round
+reached `rank × 0.40`. The thresholds are returned in `data.meta`, and each
+option's `reached_rank` is the closing rank that decided its tier. Evidence:
+[predictor-backtest](predictor-backtest/README.md).
 
 ### 3.4 Booking
 
