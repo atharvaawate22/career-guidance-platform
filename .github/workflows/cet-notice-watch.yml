@@ -1,9 +1,10 @@
 name: CET notice watch
 
-# Twice a week, checks the official State CET Cell notices page and opens a
-# GitHub issue (assigned to the repo owner, so GitHub emails it) listing any
-# new notice that matters to MHT-CET PCM students. It only reports: add the
-# notice to cethub.in /updates by hand in the admin panel, then close the issue.
+# Twice a week (three times a week from 1 Jan 2027), checks the official
+# State CET Cell notices page and opens a GitHub issue (assigned to the repo
+# owner, so GitHub emails it) listing any new notice that matters to MHT-CET
+# PCM students. It only reports: add the notice to cethub.in /updates by hand
+# in the admin panel, then close the issue.
 #
 # Replaces the Claude scheduled task "mhtcet-updates-watch", which needs the
 # Claude desktop app open. Filtering and the start date live in
@@ -16,8 +17,12 @@ name: CET notice watch
 
 on:
   schedule:
-    # 03:30 UTC = 9:00 IST, Tuesdays and Fridays.
+    # 03:30 UTC = 9:00 IST. GitHub cron has no date ranges, so both
+    # schedules are listed and the gate job below lets only one through:
+    # Tuesdays and Fridays until 31 Dec 2026, then Monday, Wednesday and
+    # Friday from 1 Jan 2027 (MHT-CET 2027 registration season).
     - cron: '30 3 * * 2,5'
+    - cron: '30 3 * * 1,3,5'
   workflow_dispatch:
     inputs:
       since:
@@ -33,7 +38,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          today=$(TZ=Asia/Kolkata date +%Y%m%d)
+          run=false
+          if [ "$EVENT" != "schedule" ]; then
+            run=true
+          elif [ "$SCHEDULE" = "30 3 * * 2,5" ] && [ "$today" -lt 20270101 ]; then
+            run=true
+          elif [ "$SCHEDULE" = "30 3 * * 1,3,5" ] && [ "$today" -ge 20270101 ]; then
+            run=true
+          fi
+          echo "event=$EVENT schedule='$SCHEDULE' today=$today run=$run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   watch:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
