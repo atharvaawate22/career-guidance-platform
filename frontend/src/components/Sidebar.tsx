@@ -3,6 +3,7 @@
 import { useState, useEffect, useLayoutEffect } from "react";
 import { CUTOFF_YEAR } from "@/lib/dataYear";
 import Link from "next/link";
+import CurrentYear from "@/components/CurrentYear";
 import { usePathname } from "next/navigation";
 import { useAdminSession } from "@/hooks/useAdminSession";
 
@@ -269,7 +270,7 @@ export default function Sidebar() {
         {/* Footer */}
         {!isCollapsed && (
           <div className="px-4 py-3 text-xs" style={{ borderTop: "1px solid var(--navy-border)", color: "var(--slate-light)" }}>
-            <p className="font-semibold" style={{ color: "var(--white)" }}>© 2026 CETHub</p>
+            <p className="font-semibold" style={{ color: "var(--white)" }}>© <CurrentYear /> CETHub</p>
             <p className="mt-0.5">v1.0.0 · Data: {CUTOFF_YEAR} CAP</p>
             <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
               <Link href="/privacy" style={{ color: "var(--slate-light)" }}>

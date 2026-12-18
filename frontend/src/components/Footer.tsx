@@ -1,4 +1,5 @@
 import Link from "next/link";
+import CurrentYear from "@/components/CurrentYear";
 import { CUTOFF_YEAR } from "@/lib/dataYear";
 import { BOOKINGS_ENABLED } from "@/lib/features";
 
@@ -97,7 +98,7 @@ export default function Footer() {
           style={{ borderTop: "1px solid var(--slate-800)" }}
         >
           <p className="text-sm font-medium" style={{ color: "var(--slate-300)" }}>
-            © {new Date().getFullYear()}{" "}
+            © <CurrentYear />{" "}
             <span style={{ color: "var(--primary-400)" }}>CETHub</span>
             . All rights reserved.
           </p>

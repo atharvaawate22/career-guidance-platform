@@ -33,6 +33,8 @@ export const metadata: Metadata = {
     "MHT CET PCM",
     `MHT-CET ${CUTOFF_YEAR}`,
     "MHT CET 2026",
+    "MHT CET 2027",
+    "MHT-CET 2027 registration",
     "MHT CET college predictor",
     "college predictor",
     "MHT CET cutoff",

@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { CUTOFF_YEAR } from "@/lib/dataYear";
 import Link from "next/link";
+import CurrentYear from "@/components/CurrentYear";
 import { usePathname } from "next/navigation";
 import { BOOKINGS_ENABLED } from "@/lib/features";
 import { useAdminSession } from "@/hooks/useAdminSession";
@@ -280,7 +281,7 @@ export default function Navbar() {
               </Link>
             )}
             <p className="text-xs text-center mt-4" style={{ color: "var(--slate-500)" }}>
-              © {new Date().getFullYear()} CETHub · Data: {CUTOFF_YEAR} CAP
+              © <CurrentYear /> CETHub · Data: {CUTOFF_YEAR} CAP
             </p>
           </div>
         </div>
